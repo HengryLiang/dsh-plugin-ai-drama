@@ -7,16 +7,16 @@
 **交流与支持**：[联系作者（微信）](#联系与交流) · [赞助支持](#赞助支持) · [商业合作与定制](#商业合作与定制)
 
 > DeepSeek Harness（DSH）插件：把 AI 短剧的 **立项 → 总纲 → 人物 → 世界观 → 剧本 → 分镜 → 生成 → 导出** 收进侧栏工作区，
-> 并附带「短剧模式」Agent 预设——**33 个 `drama_*` 工具**、**19 个随包技能**、**79 个宿主路由**、**14 页签面板**，
+> 并附带「短剧模式」Agent 预设——**38 个 `drama_*` 工具**、**19 个随包技能**、**80 个宿主路由**、**14 页签面板**，
 > 以及与 LibTV / NeoWoW 画布 CLI 对接的生成编排适配层。
 
 > English: An AI short-drama workspace plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
 > Sidebar + main-panel workspace covering the full short-drama pipeline, a dedicated `drama` agent preset with
-> 33 agent tools, 19 bundled skills, a `/drama` slash command, criteria/quality gates, an asset & style system,
+> 38 agent tools, 19 bundled skills, a `/drama` slash command, criteria/quality gates, an asset & style system,
 > safe local media access, asset import / cross-project reuse / asset locking, shot-prompt import / VCS export,
 > and adapters that drive external canvas CLIs (LibTV / NeoWoW). UI and docs are in Chinese.
 
-> 当前版本：**v0.16.319**（本地最新开发线同步构建）。个人使用免费；企业定制 / 专属支持见文末「商业合作与定制」。
+> 当前版本：**v0.16.373**（本地最新开发线同步构建）。个人使用免费；企业定制 / 专属支持见文末「商业合作与定制」。
 
 ---
 
@@ -42,25 +42,25 @@
 | 工作区与导航 | 侧栏「AI 短剧」+ 中央面板 **14 页签 / 4 组**：创作（世界观 / 总纲 / 人物 / 剧本 / 分镜 / **视觉圣经**）、资料（素材库 / 记忆 / 草稿 / 账本）、交付（生成 / 检查导出）、高级（目录 / 工具卡）；窄窗「更多」收纳、键盘导航、页签关闭兜底 |
 | 项目与工作台 | 新建 / 打开 / 重命名 / 删除；固定文件夹规范（v0.16.94）；**项目封面自定义**（`media-upload` cover）；目录树（展开折叠持久化）；全文检索；**多数据源**（工作区 / 会话 / 手动）；**项目 ↔ 会话绑定**；旧项目数据目录提示 |
 | 内容·契约与设定 | 剧集契约 + **八大基本设定**（地理与空间 / 时间与历史 / 力量体系 / 种族与生态 / 社会与势力 / 资源与经济 / 文化与信仰 / 灵魂·生死·因果，add-only、各有上限）；**世界观 v3 三级标签**（分类 chips / 搜索 / 分组 / 二级页签 / 删除 → 未分级）；**总纲分类**（分集主从 / 搜索 / 时长 / 表格）；世界观条目 / 规则 / 总述字数上限放宽至 **5000**（v0.16.294） |
-| 内容·人物 / 剧本 / 分镜 | 人物设定卡（多状态卡 / 状态绑定 / 音色绑定）；分集剧本（台词视图、剧本页资产模块）；分镜可选字段 + **情绪总控分组 sidecar**；分镜删除（非阻塞）/ `groupIdEdits` 双向同步 / 结构化状态绑定 / 生成到状态；**拍摄组多镜 4–30s 技术校验 + Seedance 默认**；**批注（含删除）+ 提交优化指令**；Agent 剧本草稿有实际改动自动落正式稿（无审核流程） |
+| 内容·人物 / 剧本 / 分镜 | 人物设定卡（多状态卡 / 状态绑定 / 音色绑定）；分集剧本（台词视图、剧本页资产模块）；分镜可选字段 + **情绪总控分组 sidecar**；分镜删除（非阻塞）/ `groupIdEdits` 双向同步 / 结构化状态绑定 / 生成到状态；**拍摄组多镜 4–30s 技术校验 + Seedance 默认**；**批注（含删除）+ 提交优化指令**；Agent 剧本草稿有实际改动自动落正式稿（无审核流程）；**剧本版本化**（JSON 唯一真源 / revision / 归档 / 恢复）；集数范围 **0–9999**（第000集）；**术语表** `drama_glossary`（旧名 / 废弃检查） |
 | 台词与音效 | 台词并入「剧本」视图；配音稿导出；角色卡音频（`media.audio`）与 `<audio>` 多段试听；角色音色手动绑定；`audio-bindings` 声音绑定；旧 `dialogue` 深链自动重定向 |
-| 素材库 | 素材登记**仅项目内**；`media-read` / `media-upload` 安全通道；扫描素材目录（分类过滤 / 惰性加载 / 批量登记）；**一键导入**（≤50MB/件、SHA 去重、同名 `(2)`、失败回滚）；**素材分类 19 类**（含载具 VEH）；按集目录 / 视频落点；导入历史；组合模板（保存 / 回填 / 删除）；**模板包导出 / 导入**（template-pack）；旧登记统一视图与迁移提示 |
-| 资产体系 | **10 类资产编号**（CHR 角色 / SPC 场景 / PRP 道具 / SHT 镜头资产 / CST 服装 / **VEH 载具** / EXP 表情 / SFX 特效 / VOX 配音 / MUS 音乐，含变体后缀）；资产卡（图 / 音频 / 缩略图 / prompts / **多状态**）；`{{Asset_*}}` 占位符；资产剥离 / 生成 / 调度 / 迁移 / 绑定；分页与 Projection；资产详情 / 预览 / 大图 |
+| 素材库 | 素材登记**仅项目内**；`media-read` / `media-upload` 安全通道；扫描素材目录（分类过滤 / 惰性加载 / 批量登记）；**一键导入**（≤50MB/件、SHA 去重、同名 `(2)`、失败回滚）；**素材分类 19 类**（含载具 VEH + 自定义类型派生）；按集目录 / 视频落点；导入历史；组合模板（保存 / 回填 / 删除）；**模板包导出 / 导入**（template-pack）；旧登记统一视图与迁移提示 |
+| 资产体系 | **10 类资产编号**（CHR 角色 / SPC 场景 / PRP 道具 / SHT 镜头资产 / CST 服装 / **VEH 载具** / EXP 表情 / SFX 特效 / VOX 配音 / MUS 音乐，含变体后缀）；资产卡（图 / 音频 / 缩略图 / prompts / **多状态**）；`{{Asset_*}}` 占位符；资产剥离 / 生成 / 调度 / 迁移 / 绑定；分页与 Projection；资产详情 / 预览 / 大图；**自定义资产类型**（`asset-type-save`：项目级 `asset-types.json`、内置 10 类保留字、自定义 3 位大写前缀 ≤20、有卡类型禁删）；单状态图片上限 **99**、资产文件 ≤ **20MB** |
 | 资产保存与锁定 | 资产卡保存 / 状态与媒体管理（图 / 音频 / 缩略图 / prompts）；**「锁定 / 已锁定」**（原 final 锁；v0.16.292 起无审核流程）；旧审核字段只读兼容 |
 | 视觉圣经 | 独立页签；视觉基调 + 场景卡区 + 角色卡区（音频多段试听）+ 关键参考图墙（按资产类型分组 / chips / 搜索 / lazy / lightbox）；参考 / 分析 / 锁定共享；风格分析路径与失败容错（保留上次结果、**六维「其他」**）；风格**定向 / 冻结 / 解冻**（`style-save`：423 硬锁、409 expectedHash、解冻审计）；参考图**不设数量上限**（分析要求 ≥3 张；单文件 ≤50MB 等技术保护保留） |
-| 质量与安全 | 判据机器化（`presets/rules/*.json` 单一源）；分级检查（pass / fail / warn / skipped）；评测门禁；资产门禁；**写路径安全矩阵**（`..` / 绝对项目外 / UNC / 设备路径 / 编码穿越 / `.aidrama` / 保留名 / symlink 全拒）；原子写 + 事务锁 + 幂等 + 审计；**备份 / 恢复**（create / verify / restore / dry-run / 回滚 / 对象级 summary） |
+| 质量与安全 | 判据机器化（`presets/rules/*.json` 单一源）；分级检查（pass / fail / warn / skipped）；评测门禁；资产门禁；**写路径安全矩阵**（`..` / 绝对项目外 / UNC / 设备路径 / 编码穿越 / `.aidrama` / 保留名 / symlink 全拒）；原子写 + 事务锁 + 幂等 + 审计；**备份 / 恢复**（create / verify / restore / dry-run / 回滚 / 对象级 summary）；**剧本一致性检查** `epv-*`（标题 / 归档 / 术语 / 旧名） |
 | 成本与生成编排 | 成本预估 + 三级闸门；`fast / standard / strong` 成本档位；预算台账（同一任务只计费一次）；多集批量（规划 → 提交 → 收敛）；幂等提交 / 断点 resume / 漂移检测；产物入库安全硬化（禁私网、重定向 ≤5 跳、流式 ≤64MB）；画布绑定 / 对账 / 状态；**宿主直连生图、自动取回 / 自动绑定、后台 worker 托管**；**submit 异步化 + status-all 快照对账 / 任务通知降噪**；生图提示词 MAIN / NEGATIVE / SCENESHEET 分段传递 |
-| 技能与工具 | **33 个 `drama_*` Agent 工具**（仅「短剧模式」会话注册）；**19 个随包技能**；技能管理（校验 / active·disabled / inventory / 「Skill 管理」四 tab UI）；`/drama` 斜杠命令；「短剧模式」预设（短剧编剧 / 制片 / 分镜导演 / 合规顾问人格，移除 shell 类工具） |
+| 技能与工具 | **38 个 `drama_*` Agent 工具**（仅「短剧模式」会话注册）；**19 个随包技能**；技能管理（校验 / active·disabled / inventory / 「Skill 管理」四 tab UI）；`/drama` 斜杠命令；「短剧模式」预设（短剧编剧 / 制片 / 分镜导演 / 合规顾问人格，移除 shell 类工具） |
 | 导入导出与交付 | 剧本导入（预览 → 落盘）；**分镜提示词 MD 导入桥（`format=shot-prompt`）**；VCS 视图 / `drama-vsc-brief` 简报；导出 Markdown 全本 / JSON 结构化包 / CSV 分镜表 / **Manifest** / **SRT 字幕 / 剪辑清单 CSV**；定稿快照与回滚；账本（场景 / 内外景 / 镜头 / 时长 / 角色 / 地点 + 成本提示） |
-| 宿主契约与兼容 | **79 个宿主路由**（`POST /api/ai-drama/<method>`，覆盖项目 / 内容 / 素材 / 资产 / 风格 / 备份 / 技能等）；`dsh.bundle` 双补丁 + `dsh.client`；DSH 0.2.x 线兼容；preset 模板变量白名单 + peer 范围门禁 |
+| 宿主契约与兼容 | **80 个宿主路由**（`POST /api/ai-drama/<method>`，覆盖项目 / 内容 / 素材 / 资产 / 风格 / 备份 / 技能等）；`dsh.bundle` 双补丁 + `dsh.client`；DSH 0.3.x 线兼容（0.3.0-rc.1 起）；preset 模板变量白名单 + peer 范围门禁 |
 
-> 口径：公开版 **v0.16.319**；33 个 Agent 工具 / 79 个宿主路由 / 19 个随包技能 / 14 页签。
+> 口径：公开版 **v0.16.373**；38 个 Agent 工具 / 80 个宿主路由 / 19 个随包技能 / 14 页签。
 
 ## 安装
 
 要求：
 
-- **DeepSeek Harness ≥ `0.2.0-rc.2`**（`0.2.x` 线；已验证 0.2.0-rc.2 与 0.2.1-rc.2，见「Harness 兼容性」）
+- **DeepSeek Harness ≥ `0.3.0-rc.1` 且 < `0.4.0-0`**（`0.3.x` 线；见「Harness 兼容性」）
 - **Node.js `^22.19.0 || ^24.0.0`**
 - Web 界面（插件含客户端半，需要 `dsh web` / 桌面端的 Web 面）
 
@@ -69,7 +69,7 @@
 ### 方式一：直接从 GitHub 安装（推荐）
 
 ```sh
-dsh plugin --profile <profile> add github:HengryLiang/dsh-plugin-ai-drama#v0.16.319
+dsh plugin --profile <profile> add github:HengryLiang/dsh-plugin-ai-drama#v0.16.373
 ```
 
 `<profile>` 换成你的 profile 名（`dsh web` 对应 `web`，桌面端通常是 `desktop`）。首次使用 `dsh plugin` 会自动创建 profile。
@@ -78,7 +78,7 @@ dsh plugin --profile <profile> add github:HengryLiang/dsh-plugin-ai-drama#v0.16.
 
 ```sh
 curl -L -o dsh-plugin-ai-drama.tgz \
-  https://github.com/HengryLiang/dsh-plugin-ai-drama/releases/download/v0.16.319/dsh-plugin-ai-drama-0.16.319.tgz
+  https://github.com/HengryLiang/dsh-plugin-ai-drama/releases/download/v0.16.373/dsh-plugin-ai-drama-0.16.373.tgz
 dsh plugin --profile <profile> add ./dsh-plugin-ai-drama.tgz
 ```
 
@@ -136,7 +136,7 @@ dsh --profile <profile> --dump-config    # 应出现 "# == dsh-plugin-ai-drama" 
 
 > 模板变量只使用跨版本保守变量（`provider` / `model`），不使用 `cwd` 等段落局部变量（原因见「Harness 兼容性」）。
 
-## `drama_*` 工具（33 个）
+## `drama_*` 工具（38 个）
 
 | 分组 | 工具 |
 |---|---|
@@ -145,12 +145,13 @@ dsh --profile <profile> --dump-config    # 应出现 "# == dsh-plugin-ai-drama" 
 | 进度与检索 | `drama_get_progress` / `drama_search_context` / `drama_get_ledger` |
 | 台词与素材 | `drama_get_dialogue` / `drama_export_voice_script` / `drama_list_assets` / `drama_add_asset` / `drama_asset_save` |
 | 内容写作 | `drama_write_content`（正文 / 草稿等内容写入） |
+| 剧本 / 分镜编辑（版本化） | `drama_upsert_episode`（单集 patch，自动归档旧版 revision+1）/ `drama_episode_versions`（list / restore）/ `drama_get_shot`（单镜全文）/ `drama_upsert_shot`（单镜回填，只改指定字段）/ `drama_glossary`（术语表 list / add / update） |
 | 定稿 | `drama_finalize_episode` / `drama_list_finalized` |
 | 导入 / 导出 / 质检 | `drama_import_script`（剧本、`format=shot-prompt` 分镜提示词）/ `drama_check_consistency` / `drama_export`（markdown / json / csv / vcs） |
 | 生成编排 | `drama_budget` / `drama_bind_canvas` / `drama_canvas_status` / `drama_reconcile_canvas` / `drama_plan_generation` / `drama_record_generation` / `drama_intake_artifact` / `drama_plan_batch` / `drama_submit_batch` / `drama_collect_batch` |
 
 工具全部是**确定性实现**（读写文件、结构化校验、检索、渲染、编排），生成类操作交给 Agent 调模型，
-插件只负责把结果安全落盘。测试用工具（`drama_test_*`）只在 `DSH_AI_DRAMA_TEST_TOOLS=1` 时注册，生产工具面保持 33 个。
+插件只负责把结果安全落盘。测试用工具（`drama_test_*`）只在 `DSH_AI_DRAMA_TEST_TOOLS=1` 时注册，生产工具面保持 38 个。
 
 ## 随包技能（19 个）
 
@@ -188,12 +189,12 @@ dsh --profile <profile> --dump-config    # 应出现 "# == dsh-plugin-ai-drama" 
 - **视觉圣经**：场景卡（`.aidrama/scenes/cards.json`，零相机锁合）、六维风格 DNA（色板 / 光感 / 质感 / 构图偏好 / 运镜节奏 / 其他；`.aidrama/style.json`）；
   风格支持 **定向 → 冻结 → 解冻** 状态机（`style-save`：423 硬锁、409 expectedHash 冲突检测、解冻审计）。
 
-## 素材与媒体（v0.15.8 – v0.16.319）
+## 素材与媒体（v0.15.8 – v0.16.373）
 
 - **登记仅项目内**：新登记只接受项目内路径；项目外绝对路径 / `..` / UNC / symlink 逃逸一律拒绝且不写盘；
   历史外部登记在迁移期只读兼容（客户端标注「外部路径（待迁移）」，并提供扫描/一键导入迁移路径）；
-- **`media-read` 安全只读通道**（79 个宿主路由之一）：项目内相对路径、`realpath` 防 symlink 逃逸、
-  图片/音频 MIME 白名单、≤8MB；错误码 `invalid-args | forbidden | not-found | too-large`，错误不泄露绝对路径；
+- **`media-read` 安全只读通道**（80 个宿主路由之一）：项目内相对路径、`realpath` 防 symlink 逃逸、
+  图片/音频 MIME 白名单、≤20MB；错误码 `invalid-args | forbidden | not-found | too-large`，错误不泄露绝对路径；
 - **扫描素材目录 + 批量登记**：递归扫描 `素材/`，排除隐藏文件 / `.aidrama` / 清单文件 / symlink，
   未登记列表上限 1000（`truncated` 标记），批量登记串行、失败汇总；
 - **一键导入 `assets-import`**：按分类落 `素材/<分类>/`（素材分类 19 类），≤50MB/件，SHA256 去重（409 conflict 不写盘）、
@@ -269,17 +270,19 @@ dsh --profile <profile> --dump-config    # 应出现 "# == dsh-plugin-ai-drama" 
 dsh-plugin-ai-drama/
   package.json            # dsh.manifestVersion / dsh.bundle.patch[2] / dsh.client
   cordis.patch.yml        # 把主插件插入组合树
-  index.js                # 宿主半：79 个 POST /api/ai-drama/<method> 路由 + 工具白名单挂载 + /drama
+  index.js                # 宿主半：80 个 POST /api/ai-drama/<method> 路由 + 工具白名单挂载 + /drama
   preset.js               # 预设伴生入口：provide('dramaMode') + 挂载随包技能
   presets/drama.patch.yml # 「短剧模式」Agent 预设声明
   presets/rules/*.json    # 判据 / 阈值 / 词表 / 资产规则（单一事实源）
   lib/store.js            # 项目仓储：原子写入、快照、结构化文档、检索、条目管理
-  lib/media.js            # 本地图片 / 音频安全只读通道（路径与 MIME 白名单、≤8MB）
+  lib/media.js            # 本地图片 / 音频安全只读通道（路径与 MIME 白名单、≤20MB）
   lib/contract-world.js   # 八大基本设定（8 字段 schema / 校验 / MD 段 / context 摘要）
   lib/import-assets.js    # 素材导入 / 跨项目复用 / 跨对象复制
   lib/asset-*.js          # 资产绑定 / 抽取 / 生成 / 迁移 / 调度
+  lib/asset-types.js      # 自定义资产类型注册表（asset-type-save）
+  lib/episodes-versioning.js / lib/episode-consistency.js / lib/glossary.js  # 剧本版本化 / 一致性（epv-*）/ 术语表
   lib/skill-config.js, lib/skill-managed.js  # 技能配置与托管
-  lib/tools.js            # 33 个 drama_* Agent 工具
+  lib/tools.js            # 38 个 drama_* Agent 工具
   lib/checks.js           # 确定性检查（分级 schema：pass/fail/warn/skipped）
   lib/consistency.js      # 一致性检查
   lib/retrieval.js        # 本地词法检索（中文单字 + 二元组 + BM25 风格打分）
@@ -309,9 +312,10 @@ dsh-plugin-ai-drama/
 
 | 项 | 约定 |
 |---|---|
-| 已验证 Harness | **0.2.0-rc.2**（历史验收基线）、**0.2.1-rc.2**（兼容修复后实测） |
+| 适配 Harness | **0.3.0-rc.1**（`engines.dsh` / peer 声明 `>=0.3.0-rc.1 <0.4.0-0`） |
+| engines.dsh | `>=0.3.0-rc.1 <0.4.0-0`；Node `^22.19.0 \|\| ^24.0.0` |
 | preset 模板变量 | 只允许跨版本保守变量 `provider` / `model`；**不得使用 `cwd` 等段落局部变量** |
-| peer 依赖 | 声明**允许升级的范围**（`>=0.2.0-rc.2 <0.3.0`），不锁死单个 rc 版本 |
+| peer 依赖 | 必选：`@deepseek-ai/cordis ^4.1.0`、`dsh-skill-filesystem / dsh-llm / dsh-tools / dsh-client-ui-primitives`（`>=0.3.0-rc.1 <0.4.0-0`）；可选：`react 18.3.1`、`dsh-client-ui-layout`、`dsh-client-ui-sidebar`（`peerDependenciesMeta.optional`） |
 | 升级 Harness 后 | 跑 `node test/all.mjs`（含 `preset-vars.mjs` 兼容套件）→ 在短剧模式发一条消息冒烟 → 记录版本与结果 |
 
 ## 开发与测试
@@ -325,12 +329,12 @@ npm test        # 公开仓库结构 smoke（test/public-smoke.mjs，不依赖�
 内部路径泄漏与运行时导出检查，可在任意机器与 CI 上运行
 （GitHub Actions：Node 22 / 24 × Windows / Ubuntu）。
 
-> 完整插件行为测试套件（173 个套件，含真实样例数据与历史基线夹具）在作者开发环境中运行，
+> 完整插件行为测试套件（175 个套件，含真实样例数据与历史基线夹具）在作者开发环境中运行，
 > 依赖本机样例与证据目录，因此不随公开仓库分发。安装后的实际体验以你所在环境的运行结果为准。
 
 ## 兼容性
 
-- DSH `0.2.0-rc.2` 及以上（`0.2.x` 线；已验证 `0.2.0-rc.2`、`0.2.1-rc.2`）；
+- DSH `0.3.0-rc.1` 及以上、`< 0.4.0-0`（`0.3.x` 线）；
 - Node.js `^22.19.0 || ^24.0.0`；
 - 宿主半跨平台；主要开发 / 验证环境为 Windows 11 + Node 24（macOS / Linux 欢迎反馈）。
 

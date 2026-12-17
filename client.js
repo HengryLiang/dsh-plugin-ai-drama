@@ -23,12 +23,18 @@
  * 数据一律通过宿主半的精确路由 `/api/ai-drama/<method>` 获取（POST + 自定义请求头）。
  * 不使用任何 @deepseek-ai/dsh-client-* 运行时依赖；React 由浏览器模块表提供。
  */
+function episodeNoOf(value, fallback = 1) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.max(0, Math.min(9999, Math.trunc(n)))
+}
+
 function buildVscInstructionText(input) {
   const value = input && typeof input === 'object' ? input : {}
   const shot = value.shot && typeof value.shot === 'object' ? value.shot : {}
   const shotKey = String(value.shotKey || '')
   const projectTitle = String(value.projectTitle || '')
-  const episodeOrder = Number(value.episodeOrder) || 1
+  const episodeOrder = episodeNoOf(value.episodeOrder)
   const scriptText = String(value.scriptExcerpt || '').trim().slice(0, 800)
   const bound = (Array.isArray(value.boundAssets) ? value.boundAssets : []).map((entry) => {
     if (!entry) return ''
@@ -72,7 +78,7 @@ try {
 function buildVideoPromptInstructionV1(input) {
   const value = input && typeof input === 'object' ? input : {}
   const projectTitle = String(value.projectTitle || '').trim()
-  const episode = Math.max(1, Math.round(Number(value.episodeOrder) || 1))
+  const episode = Math.max(1, Math.round(episodeNoOf(value.episodeOrder)))
   const shotKey = String(value.shotKey || '').trim() || 'EP' + String(episode).padStart(3, '0') + '-Shot?'
   const script = String(value.scriptExcerpt || '').trim()
   const scriptCapped = Array.from(script).slice(0, 800).join('')
@@ -857,7 +863,7 @@ window.__ModuleLoader__.load({
       if (source.expectedHash && typeof source.expectedHash === 'object' && !Array.isArray(source.expectedHash)) return source.expectedHash
       if (Object.keys(source).some((key) => String(key).startsWith('.aidrama/'))) return source
       if (typeof source.storyboard === 'string' && typeof source.groups === 'string') {
-        const stem = `第${String(Number(order) || 1).padStart(3, '0')}集.md.json`
+        const stem = `第${String(episodeNoOf(order)).padStart(3, '0')}集.md.json`
         return { [`.aidrama/storyboard/${stem}`]: source.storyboard, [`.aidrama/storyboard-groups/${stem}`]: source.groups }
       }
       return null
@@ -1704,7 +1710,7 @@ window.__ModuleLoader__.load({
     /* ---------------------------------------------------------------- 样式 */
 
     const CSS = `
-body{
+body,:host,.ad-shell,.ad-modal-backdrop,.ad-settings-overlay-panel{
   /* ================= 主题派生层（v0.12.0 · task-6；v0.13.1 task-33 根因修复） =================
    * v0.13.1（task-33）根因：宿主 alias token（dsw-alias 系列）定义在 body（dsh-client-ui-theme
    * design_platform_css_default 的 body 规则；深色为 body[data-ds-dark-theme]），而派生层原写在
@@ -1715,30 +1721,31 @@ body{
    * （业务 CSS 不直连 --dsw-*；v0.13.1 按 qa/visual 规范以 base（无 color-mix）+ @supports 增强双写）。
    * 官方白名单 14 项 = 13 个 dsw-alias 变量 + 1 个 dsw-specific-sidebar-fill（浅/深双套）；
    * 来源：证据/UI评审-框架能力-2026-10-19.md §5（Client Inspect live 实测）。
-   * 语义色/弱底/边框由官方 token + color-mix 派生，自动跟随浅/深主题。 */
-  --ad-bg-base:var(--dsw-alias-bg-base);
-  --ad-label-primary:var(--dsw-alias-label-primary);
-  --ad-label-secondary:var(--dsw-alias-label-secondary);
-  --ad-brand:var(--dsw-alias-brand-primary);
+   * v0.16.339：全部 var() 增加系统色兜底（Canvas/CanvasText/GrayText）——
+   * 即使宿主 token 在当前渲染上下文未解析，弹窗/面板也不会退化为透明。 */
+  --ad-bg-base:var(--dsw-alias-bg-base,Canvas);
+  --ad-label-primary:var(--dsw-alias-label-primary,CanvasText);
+  --ad-label-secondary:var(--dsw-alias-label-secondary,GrayText);
+  --ad-brand:var(--dsw-alias-brand-primary,CanvasText);
   /* 主按钮反色：底=brand-primary（浅#0f1115/深#f9fafb），字=bg-base（浅#fff/深#151517）→ 18.90 / 17.45 */
-  --ad-on-brand:var(--dsw-alias-bg-base);
+  --ad-on-brand:var(--dsw-alias-bg-base,Canvas);
   /* 主按钮 hover：brand 88% + bg-base 12%（浅≈#2c2e31/深≈#dedfe0）→ 13.62 / 13.67 */
-  --ad-primary-hover-bg:color-mix(in srgb,var(--dsw-alias-brand-primary) 88%,var(--dsw-alias-bg-base));
+  --ad-primary-hover-bg:color-mix(in srgb,var(--dsw-alias-brand-primary,CanvasText) 88%,var(--dsw-alias-bg-base,Canvas));
   /* 语义文字：纯 state-*-primary 在浅色正文不达标（warn 2.15 / success 2.28 / error 4.50，错误底约 4.3），
    * 与随主题翻转的 label-primary 混合后，浅/深均 ≥4.5（计算见交付报告） */
-  --ad-error:color-mix(in srgb,var(--dsw-alias-state-error-primary) 75%,var(--dsw-alias-label-primary));
-  --ad-warn:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 55%,var(--dsw-alias-label-primary));
-  --ad-success:color-mix(in srgb,var(--dsw-alias-state-success-primary) 60%,var(--dsw-alias-label-primary));
+  --ad-error:color-mix(in srgb,var(--dsw-alias-state-error-primary,CanvasText) 75%,var(--dsw-alias-label-primary,CanvasText));
+  --ad-warn:color-mix(in srgb,var(--dsw-alias-state-warn-primary,CanvasText) 55%,var(--dsw-alias-label-primary,CanvasText));
+  --ad-success:color-mix(in srgb,var(--dsw-alias-state-success-primary,CanvasText) 60%,var(--dsw-alias-label-primary,CanvasText));
   /* 语义弱底/边框：官方语义色低透明度叠加（浅/深自动适配） */
-  --ad-error-bg:color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,transparent);
-  --ad-warning-bg:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 10%,transparent);
-  --ad-error-border:color-mix(in srgb,var(--dsw-alias-state-error-primary) 35%,transparent);
-  --ad-warning-border:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 35%,transparent);
+  --ad-error-bg:color-mix(in srgb,var(--dsw-alias-state-error-primary,CanvasText) 8%,transparent);
+  --ad-warning-bg:color-mix(in srgb,var(--dsw-alias-state-warn-primary,CanvasText) 10%,transparent);
+  --ad-error-border:color-mix(in srgb,var(--dsw-alias-state-error-primary,CanvasText) 35%,transparent);
+  --ad-warning-border:color-mix(in srgb,var(--dsw-alias-state-warn-primary,CanvasText) 35%,transparent);
   /* 弱底/边框/分隔：由 label-primary 低透明度派生（bg-layer-1/2 在浅色=页面底色 #fff，用其会失去层级） */
-  --ad-subtle-bg:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);
-  --ad-hover-bg:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent);
-  --ad-border:var(--dsw-alias-border-l2);
-  --ad-divider:var(--dsw-alias-border-l1);
+  --ad-subtle-bg:color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) 4%,transparent);
+  --ad-hover-bg:color-mix(in srgb,var(--dsw-alias-label-primary,CanvasText) 6%,transparent);
+  --ad-border:var(--dsw-alias-border-l2,CanvasText);
+  --ad-divider:var(--dsw-alias-border-l1,CanvasText);
 }
 .ad-shell{display:flex;flex-direction:column;height:100%;min-height:0;color:var(--ad-label-primary);background:var(--ad-bg-base)}
 /* v0.12.4（task-25 / M5-B）：视觉隐藏但可被读屏读取（表格 caption 等；不占布局、0 视觉变化） */
@@ -2206,7 +2213,7 @@ body[data-ds-dark-theme] .ad-shell select,body[data-ds-dark-theme] .ad-settings-
 .ad-asset-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .ad-asset-detail-main{display:flex;justify-content:center;margin-bottom:8px}
 .ad-asset-detail-img{max-width:100%;max-height:320px;border-radius:8px;object-fit:contain;background:var(--ad-subtle-bg)}
-.ad-asset-detail-thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.ad-asset-detail-thumbs{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:2px;margin-bottom:8px}
 .ad-asset-detail-thumb{padding:0;border:2px solid transparent;border-radius:6px;background:none;cursor:pointer;overflow:hidden}
 .ad-asset-detail-thumb[aria-pressed='true']{border-color:var(--ad-brand)}
 .ad-asset-detail-thumb-img{width:48px;height:48px;object-fit:cover;display:block}
@@ -2250,7 +2257,7 @@ body[data-ds-dark-theme] .ad-shell select,body[data-ds-dark-theme] .ad-settings-
 .ad-asset-detail-thumb[data-asset-gallery-selected='true']{border-color:var(--ad-brand)}
 .ad-asset-detail-thumb-wrap{position:relative;display:inline-flex}
 /* RC-45：缩略图 64x64 正方形；切换按钮在图片内居中，无底部留白 */
-.ad-asset-gallery .ad-asset-detail-thumbs{display:flex;align-items:flex-start;gap:8px;margin:0;padding:0}
+.ad-asset-gallery .ad-asset-detail-thumbs{display:flex;align-items:flex-start;gap:8px;margin:0;padding:0;overflow-x:auto;flex-wrap:nowrap;overscroll-behavior-x:contain}
 .ad-asset-gallery-thumb-item{position:relative;display:block;width:64px;height:64px;min-width:64px;min-height:64px;overflow:hidden;border-radius:6px;line-height:0}
 .ad-asset-gallery-thumb-item .ad-asset-detail-thumb{display:block;width:100%;height:100%;padding:0;margin:0;border-radius:6px;overflow:hidden;box-sizing:border-box;line-height:0}
 .ad-asset-gallery-thumb-item .ad-asset-detail-thumb-wrap{position:relative;display:block;width:100%;height:100%;line-height:0}
@@ -3049,10 +3056,70 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
 
 
 
+
+/* v0.16.339：浮层/弹窗/菜单统一兜底不透明（宿主 token 缺失时用 Canvas 系统色；0 hex/0 新 token） */
+.ad-modal,
+.ad-settings-overlay-panel,
+.ad-p11-float,
+.ad-p11-float.ad-p11-pop,
+.ad-tabs-more-panel,
+.ad-project-more-panel,
+.ad-asset-state-action-menu,
+.ad-asset-state-menu,
+.ad-asset-state-addbox,
+.ad-asset-state-deletebox,
+.ad-asset-list-dialog,
+.ad-wb-confirm,
+.ad-wb-modal,
+.ad-wb-preview,
+.ad-wb-picker,
+.ad-wb-vsc-modal,
+.ad-wb-gen-preview,
+.ad-rev-ep-list {
+  background-color: Canvas;
+  background-color: Canvas !important;
+  backdrop-filter: none !important;
+}
+.ad-p11-float.ad-p11-pop textarea.ad-area,
+.ad-modal input,
+.ad-modal textarea,
+.ad-modal select,
+.ad-settings-overlay-panel input,
+.ad-settings-overlay-panel textarea,
+.ad-settings-overlay-panel select {
+  background-color: Canvas;
+  background-color: var(--ad-bg-base, Canvas);
+}
+
 `
 
     function Styles() {
       return h('style', { dangerouslySetInnerHTML: { __html: CSS } })
+    }
+
+    /* v0.16.341：弹层不透明兜底 —— 宿主 token 若在当前渲染上下文解析为透明/半透明，
+     * 统一把插件 bg-base 覆盖为系统色 Canvas（浅/深随 :root color-scheme 自适应）。
+     * 只影响插件命名空间 --ad-bg-base，不改宿主 token、不改业务样式值。 */
+    function OpaqueThemeGuard() {
+      React.useEffect(() => {
+        try {
+          if (typeof document === 'undefined' || !document) return undefined
+          const setVar = (el) => {
+            try {
+              if (el && el.style && typeof el.style.setProperty === 'function') el.style.setProperty('--ad-bg-base', 'Canvas', 'important')
+            } catch { /* 忽略 */ }
+          }
+          setVar(document.documentElement)
+          setVar(document.body)
+          try {
+            document.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) setVar(el) })
+          } catch { /* 忽略 */ }
+          return undefined
+        } catch {
+          return undefined
+        }
+      }, [])
+      return null
     }
 
     /* ------------------------------------------------------------ 侧栏图标 */
@@ -3131,19 +3198,133 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       return labels
     })()
     /* ASSET_TYPE_CHIPS_PURE_START */
+    const ASSET_BUILTIN_TYPE_META = [
+      { prefix: 'CHR', label: '角色', dirLabel: '人物卡', order: 0, builtin: true },
+      { prefix: 'SPC', label: '场景', dirLabel: '场景卡', order: 1, builtin: true },
+      { prefix: 'PRP', label: '道具', dirLabel: '道具卡', order: 2, builtin: true },
+      { prefix: 'CST', label: '服装', dirLabel: '服装卡', order: 3, builtin: true },
+      { prefix: 'VEH', label: '载具', dirLabel: '载具卡', order: 4, builtin: true },
+      { prefix: 'EXP', label: '表情', dirLabel: '其他', order: 5, builtin: true },
+      { prefix: 'SFX', label: '特效', dirLabel: '特效卡', order: 6, builtin: true },
+      { prefix: 'VOX', label: '配音', dirLabel: '其他', order: 7, builtin: true },
+      { prefix: 'MUS', label: '音乐', dirLabel: '其他', order: 8, builtin: true },
+      { prefix: 'SHT', label: '分镜', dirLabel: '其他', order: 9, builtin: true },
+    ]
     const ASSET_FIXED_TYPE_CHIPS = [['CHR', '角色'], ['SPC', '场景'], ['PRP', '道具'], ['SFX', '特效'], ['VEH', '载具']]
-    function assetTypeChipsOf(typeCounts) {
-      const counts = typeCounts instanceof Map ? typeCounts : new Map(Object.entries(typeCounts || {}))
-      const fixed = ASSET_FIXED_TYPE_CHIPS.map(([type, label]) => [type, label, Number(counts.get(type)) || 0])
-      const fixedKeys = new Set(ASSET_FIXED_TYPE_CHIPS.map(([type]) => type))
-      const extras = ASSET_TYPE_ORDER.filter(([type]) => !fixedKeys.has(type) && counts.has(type)).map(([type, label]) => [type, label, Number(counts.get(type)) || 0])
-      return fixed.concat(extras)
+    const ASSET_TYPE_REGISTRY = { list: [], byType: new Map() }
+    const ASSET_TYPE_RESERVED_DIRS = ['人物卡', '场景卡', '道具卡', '特效卡', '载具卡', '服装卡', '其他']
+    function normalizeAssetTypes(raw) {
+      const builtins = ASSET_BUILTIN_TYPE_META.map((item) => ({ ...item }))
+      const list = Array.isArray(raw) ? raw : []
+      const builtinMap = new Map(builtins.map((item) => [item.prefix, item]))
+      const customs = []
+      const seen = new Set(builtins.map((item) => item.prefix))
+      for (let index = 0; index < list.length; index += 1) {
+        const item = list[index] && typeof list[index] === 'object' ? list[index] : {}
+        const prefix = String(item.prefix || '').toUpperCase()
+        if (!/^[A-Z]{3}$/.test(prefix)) continue
+        if (item.builtin === true || builtinMap.has(prefix)) continue
+        if (seen.has(prefix)) continue
+        seen.add(prefix)
+        const label = String(item.label || '').trim()
+        const dirLabel = String(item.dirLabel || (label ? label + '卡' : '')).trim()
+        if (!label || !dirLabel) continue
+        customs.push({ prefix, label, dirLabel, order: Number.isFinite(Number(item.order)) ? Number(item.order) : 100 + index, builtin: false })
+      }
+      customs.sort((a, b) => a.order - b.order || a.prefix.localeCompare(b.prefix))
+      return builtins.concat(customs.slice(0, 20))
     }
-    /* ASSET_TYPE_CHIPS_PURE_END */
-    const ASSET_IMAGE_MAX_COUNT = 6
+    function applyAssetTypeRegistry(raw) {
+      const list = normalizeAssetTypes(raw)
+      ASSET_TYPE_REGISTRY.list = list
+      ASSET_TYPE_REGISTRY.byType = new Map(list.map((item) => [item.prefix, item]))
+      return list
+    }
+    function assetTypesExpectedHashOf(hash) {
+      return typeof hash === 'string' ? hash : ''
+    }
+    function assetTypeMetaOf(type) {
+      const key = String(type || '').toUpperCase()
+      if (!key) return null
+      const custom = ASSET_TYPE_REGISTRY.byType.get(key)
+      if (custom) return custom
+      return ASSET_BUILTIN_TYPE_META.find((item) => item.prefix === key) || null
+    }
+    function assetTypeCustomTypesOf() { return ASSET_TYPE_REGISTRY.list.filter((item) => item.builtin !== true) }
+    function assetTypeDirOrderOf() {
+      const dirs = ['人物卡', '场景卡', '道具卡', '特效卡', '载具卡', '服装卡']
+      for (const item of assetTypeCustomTypesOf()) if (item.dirLabel && !dirs.includes(item.dirLabel)) dirs.push(item.dirLabel)
+      return dirs.concat('其他')
+    }
+    function assetTypeChipsOf(typeCounts, assetTypes) {
+      const counts = typeCounts instanceof Map ? typeCounts : new Map(Object.entries(typeCounts || {}))
+      const registry = Array.isArray(assetTypes) ? applyAssetTypeRegistry(assetTypes) : applyAssetTypeRegistry(ASSET_TYPE_REGISTRY.list)
+      const fixed = ASSET_FIXED_TYPE_CHIPS.map(([type, label]) => { const meta = registry.find((item) => item.prefix === type); return [type, meta ? meta.label : label, Number(counts.get(type)) || 0, false] })
+      const fixedKeys = new Set(ASSET_FIXED_TYPE_CHIPS.map(([type]) => type))
+      const custom = registry.filter((item) => item.builtin !== true).map((item) => [item.prefix, item.label, Number(counts.get(item.prefix)) || 0, true])
+      const extras = registry.filter((item) => item.builtin === true && !fixedKeys.has(item.prefix) && counts.has(item.prefix)).map((item) => [item.prefix, item.label, Number(counts.get(item.prefix)) || 0, false])
+      return fixed.concat(extras, custom)
+    }
+    function assetTypeManagerValidateDraft(draft, assetTypes) {
+      const label = String(draft && draft.label || '').trim()
+      const prefix = String(draft && draft.prefix || '').trim().toUpperCase()
+      const dirLabel = String(draft && draft.dirLabel || '').trim() || (label ? label + '卡' : '')
+      const list = normalizeAssetTypes(assetTypes)
+      const customs = list.filter((item) => item.builtin !== true)
+      if (!label) return { ok: false, error: '请填写类型名称' }
+      if (Array.from(label).length > 8) return { ok: false, error: '类型名称最多 8 个字' }
+      if (!/^[A-Z]{3}$/.test(prefix)) return { ok: false, error: '前缀必须是 3 位大写字母（A–Z）' }
+      if (ASSET_BUILTIN_TYPE_META.some((item) => item.prefix === prefix)) return { ok: false, error: '该前缀是内置保留字，不能使用' }
+      if (customs.some((item) => item.prefix === prefix)) return { ok: false, error: '该前缀已存在' }
+      const labelKey = label.toLocaleLowerCase()
+      if (list.some((item) => String(item.label || '').toLocaleLowerCase() === labelKey)) return { ok: false, error: '类型名称已存在' }
+      const dirKey = dirLabel.toLocaleLowerCase()
+      if (list.some((item) => String(item.dirLabel || '').toLocaleLowerCase() === dirKey)) return { ok: false, error: '目录名已存在' }
+      if (!dirLabel || dirLabel.length > 20) return { ok: false, error: '目录名需为 1–20 个字符' }
+      if (/[<>:"/\\|?*]/.test(dirLabel) || /[. ]$/.test(dirLabel)) return { ok: false, error: '目录名包含非法字符或以点/空格结尾' }
+      if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(dirLabel)) return { ok: false, error: '目录名是 Windows 保留名' }
+      if (ASSET_TYPE_RESERVED_DIRS.some((dir) => dir.toLocaleLowerCase() === dirKey)) return { ok: false, error: '目录名与内置目录冲突' }
+      if (customs.length >= 20) return { ok: false, error: '自定义类型最多 20 个' }
+      return { ok: true, error: '', prefix, label, dirLabel, order: 100 + customs.length }
+    }
+    function assetTypePrefixCandidateOf(assetTypes) {
+      const list = normalizeAssetTypes(assetTypes)
+      const used = new Set(list.map((item) => item.prefix))
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+      for (const a of letters) for (const b of letters) for (const c of letters) {
+        const prefix = a + b + c
+        if (!used.has(prefix) && !ASSET_BUILTIN_TYPE_META.some((item) => item.prefix === prefix)) return prefix
+      }
+      return ''
+    }
+    applyAssetTypeRegistry([])
+    /* ASSET_TYPE_CHIPS_PURE_END */    /* ASSET_TYPE_CHIPS_PURE_END */
+    const ASSET_IMAGE_MAX_COUNT = 99
+    const ASSET_AUDIO_MAX_COUNT = 6
     const ASSET_IMAGE_SRC_MAX = 500
     // 图片读取去重表（项目切换/刷新时清空；渲染状态由组件 assetImageCache 驱动）
     const assetImageLoadState = new Map()
+    /* ASSET_IMAGE_TIMEOUT_PURE_START */
+    function withAssetImageTimeout(promise, timeoutMs, fallback) {
+      return Promise.race([
+        Promise.resolve(promise).catch(() => fallback),
+        new Promise((resolve) => setTimeout(() => resolve(fallback), timeoutMs)),
+      ])
+    }
+    function withMediaReadTimeout(promise) {
+      return new Promise((resolve, reject) => {
+        let settled = false
+        const timer = setTimeout(() => {
+          if (settled) return
+          settled = true
+          const timeoutError = new Error('图片加载超时，请点击重试')
+          timeoutError.code = 'timeout'
+          reject(timeoutError)
+        }, ASSET_IMAGE_TIMEOUT_MS)
+        Promise.resolve(promise).then((value) => { if (settled) return; settled = true; clearTimeout(timer); resolve(value) }, (error) => { if (settled) return; settled = true; clearTimeout(timer); reject(error) })
+      })
+    }
+    /* ASSET_IMAGE_TIMEOUT_PURE_END */
 
     function assetCardImagePaths(cards, maxCards) {
       const paths = []
@@ -3158,12 +3339,13 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     }
 
     function assetTypeLabelOf(type) {
-      return ASSET_TYPE_LABELS[String(type || '').toUpperCase()] || '资产'
+      const meta = assetTypeMetaOf(type)
+      return meta ? meta.label : '资产'
     }
 
     function assetIdTypeOf(id) {
       const match = /^([A-Z]{3})[0-9]/.exec(String(id || '').toUpperCase())
-      return match && ASSET_TYPE_LABELS[match[1]] ? match[1] : ''
+      return match && assetTypeMetaOf(match[1]) ? match[1] : ''
     }
 
     /** 图片源分类：http(s) 可直接展示；非 http 的非空字符串按项目相对路径走 media-read；其余不请求。 */
@@ -3202,7 +3384,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const src = assetImageSourceOf(item)
         if (src.kind === 'none' || src.kind === 'invalid') continue
         if (!audios.includes(src.value)) audios.push(src.value)
-        if (audios.length >= ASSET_IMAGE_MAX_COUNT) break
+        if (audios.length >= ASSET_AUDIO_MAX_COUNT) break
       }
       const thumbnail = assetImageSourceOf(media.thumbnail)
       const normalized = {}
@@ -3502,14 +3684,19 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     const ASSET_GEN_INFLIGHT_STATUSES = ['submitted', 'queued', 'pending', 'running', 'generating', 'in_progress', 'processing']
     function assetTypeDirLabelOf(card) {
       const type = String(card && card.type || '').toUpperCase()
-      return ASSET_TYPE_DIR_LABELS[type] || '其他'
+      const meta = assetTypeMetaOf(type)
+      return (meta && meta.dirLabel) || ASSET_TYPE_DIR_LABELS[type] || '其他'
     }
     function assetTypeDirDisplayOf(dir) {
       const key = String(dir || '')
+      const meta = ASSET_TYPE_REGISTRY.list.find((item) => String(item.dirLabel || '') === key)
+      if (meta) return String(meta.label || key).replace(/卡$/u, '') || '其他'
       if (ASSET_TYPE_DIR_DISPLAY[key]) return ASSET_TYPE_DIR_DISPLAY[key]
       return key.replace(/卡$/u, '') || '其他'
     }
     function assetTypeDisplayLabelOf(card) {
+      const meta = assetTypeMetaOf(card && card.type)
+      if (meta && meta.builtin !== true) return meta.label
       return assetTypeDirDisplayOf(assetTypeDirLabelOf(card))
     }
     function assetPathDirOf(relPath) {
@@ -3521,7 +3708,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       if (!dir) return '其他'
       const parts = dir.split('/').filter(Boolean)
       const last = parts[parts.length - 1] || '其他'
-      if (parts[0] === '素材' && parts[1] === '短剧资产') return ASSET_TYPE_DIR_ORDER.includes(last) ? assetTypeDirDisplayOf(last) : (parts.length > 2 ? assetTypeDirDisplayOf(last) : '其他')
+      if (parts[0] === '素材' && parts[1] === '短剧资产') return assetTypeDirOrderOf().includes(last) ? assetTypeDirDisplayOf(last) : (parts.length > 2 ? assetTypeDirDisplayOf(last) : '其他')
       if (parts[0] === '素材' && parts[1] === '生成') return '生成候选'
       return assetTypeDirDisplayOf(last)
     }
@@ -4165,7 +4352,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     const ASSET_VISUAL_NEED_VALUES = ['reference', 'text-only']
     const ASSET_ANALYSIS_MAX_PER_TYPE = 50
     function assetAnalysisPathOf(order) {
-      const value = Math.max(1, Math.min(9999, Number(order) || 1))
+      const value = Math.max(0, Math.min(9999, Number.isFinite(Number(order)) ? Number(order) : 1))
       return '构想/导演剖析/第' + String(value).padStart(3, '0') + '集.assets.json'
     }
     function assetAnalysisVisualNeedDefaultOf(type) {
@@ -4179,7 +4366,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
       const schema = String(value.schema || '')
       if (schema !== ASSET_ANALYSIS_SCHEMA && ASSET_ANALYSIS_SCHEMA_COMPAT.indexOf(schema) < 0) return { ok: false, reason: 'schema' }
-      const wanted = Math.max(1, Math.min(9999, Number(episode) || 1))
+      const wanted = Math.max(0, Math.min(9999, Number.isFinite(Number(episode)) ? Number(episode) : 1))
       const gotEpisode = Number(value.episode)
       if (!Number.isInteger(gotEpisode) || gotEpisode !== wanted) return { ok: false, reason: 'episode' }
       const warnings = []
@@ -4476,7 +4663,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     }
     function assetAnalysisExportTextOf(rows, episode) {
       const list = Array.isArray(rows) ? rows : []
-      const pad = String(Math.max(1, Math.min(9999, Number(episode) || 1))).padStart(3, '0')
+      const pad = String(Math.max(0, Math.min(9999, Number.isFinite(Number(episode)) ? Number(episode) : 1))).padStart(3, '0')
       const esc = (value) => String(value == null ? '' : value).replace(/\|/g, '\\|').replace(/\n/g, ' ')
       const lines = ['# 资产清单 · 第' + pad + '集', '', '| 类型 | 名称 | 基本信息 | 是否需资产图 | 匹配状态 |', '|---|---|---|---|---|']
       list.forEach((row) => {
@@ -4832,6 +5019,18 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     const ASSET_CATEGORY_IMAGE = [...ASSET_CATEGORY_ORDER, ...ASSET_CATEGORY_EXTRA]
     const ASSET_CATEGORY_KINDS = ['image', 'video', 'doc']
     const ASSET_CATEGORY_SET = new Set([...ASSET_CATEGORY_IMAGE, ...ASSET_CATEGORY_VIDEO, ...ASSET_CATEGORY_DOC])
+    /* ASSET_CATEGORY_DYNAMIC_PURE_START */
+    function assetCustomCategoryLabels() {
+      return assetTypeCustomTypesOf().map((item) => String(item.label || '').trim()).filter(Boolean)
+    }
+    function assetCategoryValues() {
+      return ASSET_CATEGORY_IMAGE.concat(assetCustomCategoryLabels().filter((label) => !ASSET_CATEGORY_IMAGE.includes(label)))
+    }
+    function assetCategorySetHas(value) {
+      const key = String(value || '').trim()
+      return ASSET_CATEGORY_SET.has(key) || assetCustomCategoryLabels().includes(key)
+    }
+    /* ASSET_CATEGORY_DYNAMIC_PURE_END */
     const ASSET_CATEGORY_UNCLASSIFIED = '未分类'
     const ASSET_CATEGORY_BATCH_LIMIT = 100
     const ASSET_CATEGORY_PREFIX_MAP = {
@@ -4843,13 +5042,13 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     function normalizeAssetCategory(raw) {
       if (typeof raw !== 'string') return ''
       const value = raw.trim()
-      return ASSET_CATEGORY_SET.has(value) ? value : ''
+      return assetCategorySetHas(value) ? value : ''
     }
 
     /** v0.16.32（C5b）：按 kind 取分类列表（image=旧 11；video/doc=各自 5；其它 kind 无分类）。 */
     function assetCategoriesOfKind(kind) {
       const key = String(kind || '').toLowerCase()
-      if (key === 'image') return ASSET_CATEGORY_IMAGE
+      if (key === 'image') return assetCategoryValues()
       if (key === 'video') return ASSET_CATEGORY_VIDEO
       if (key === 'doc') return ASSET_CATEGORY_DOC
       return []
@@ -4858,7 +5057,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     /** 分类弹层可选项：image 保持旧 7 主类（扩展类仅数据命中展示）；video/doc 用各自列表（含其他）。 */
     function assetCategoryOptionsOfKind(kind) {
       const key = String(kind || '').toLowerCase()
-      if (key === 'image') return ASSET_CATEGORY_ORDER
+      if (key === 'image') return ASSET_CATEGORY_ORDER.concat(assetCustomCategoryLabels().filter((label) => !ASSET_CATEGORY_ORDER.includes(label)))
       return assetCategoriesOfKind(key)
     }
 
@@ -4878,14 +5077,19 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       if (index < 0 || index + 1 >= segments.length) return ''
       const next = segments[index + 1]
       if (next === '生成') return ''
-      return ASSET_CATEGORY_SET.has(next) ? next : ''
+      const custom = assetTypeCustomTypesOf().find((item) => String(item.dirLabel || '') === next)
+      if (custom) return String(custom.label || '')
+      return assetCategorySetHas(next) ? next : ''
     }
 
     function assetCategoryFromPrefix(name) {
       // v0.16.19 契约前缀含两字母 FX（FX###）与三字母 VFX/SFX/CHR/...：^[A-Za-z]{2,3}\d{3}，仅开头命中
       const match = /^([A-Za-z]{2,3})(\d{3})/.exec(String(name == null ? '' : name).trim())
       if (!match) return ''
-      return ASSET_CATEGORY_PREFIX_MAP[match[1].toUpperCase()] || ''
+      const prefix = match[1].toUpperCase()
+      const meta = assetTypeMetaOf(prefix)
+      if (meta && meta.builtin !== true) return meta.label
+      return ASSET_CATEGORY_PREFIX_MAP[prefix] || ''
     }
 
     /** 卡媒体路径兜底：cards[].media 项目内相对路径 → 卡类型 → 分类（P4 低优先信号；真实项目 cards=0 命中 0）。 */
@@ -4893,7 +5097,9 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const map = new Map()
       for (const card of Array.isArray(cards) ? cards : []) {
         if (!card || !card.media) continue
-        const category = ASSET_CATEGORY_PREFIX_MAP[String(card.type || '').toUpperCase()] || ''
+        const cardPrefix = String(card.type || '').toUpperCase()
+        const cardMeta = assetTypeMetaOf(cardPrefix)
+        const category = cardMeta && cardMeta.builtin !== true ? cardMeta.label : (ASSET_CATEGORY_PREFIX_MAP[cardPrefix] || '')
         if (!category) continue
         const values = []
         if (card.media.thumbnail) values.push(card.media.thumbnail)
@@ -5878,7 +6084,17 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     const LIST_PAGE_THRESHOLD = 200
     const ASSET_IMAGE_CACHE_MAX = 300
     const ASSET_IMAGE_CACHE_BYTES_MAX = 256 * 1024 * 1024
-    const ASSET_IMAGE_BATCH = 12
+    const ASSET_IMAGE_BATCH = 2
+    const ASSET_IMAGE_TIMEOUT_MS = 20000
+    const ASSET_IMAGE_WATCHDOG_MS = 25000
+    const ASSET_THUMB_BUILD_TIMEOUT_MS = 5000
+    const ASSET_THUMB_IO_TIMEOUT_MS = 3000
+    const ASSET_IMAGE_LARGE_BYTES = 2 * 1024 * 1024
+    const ASSET_IMAGE_HUGE_BYTES = 20 * 1024 * 1024
+    function assetImageUploadSizeError(size) {
+      return Number(size) > ASSET_IMAGE_HUGE_BYTES ? '资产图片超过 20MB 上限，请压缩后重试' : ''
+    }
+    const assetImageWatchdogTimers = new Map()
     const ASSET_THUMB_MAX_EDGE = 320
     const ASSET_THUMB_PREFIX = 'ad-asset-thumb-v1:'
     const ASSET_THUMB_DB_NAME = 'aidrama-thumbs'
@@ -6379,11 +6595,15 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
     }
     function revampAnalysisPath(order) { return REVAMP_ANALYSIS_DIR + '/第' + revampPad3(order) + '集.analysis.json' }
     function revampReviewPath(order) { return REVAMP_REVIEW_DIR + '/第' + revampPad3(order) + '集.review.json' }
-    function parseEpisodeTitle(text) {
+    function parseEpisodeHeader(text) {
       const source = String(text == null ? '' : text)
       const match = source.match(/^#\s*第\s*(\d{1,4})\s*集\s*(.*)$/m)
-      if (!match) return { episodeNo: 0, title: '' }
-      return { episodeNo: Number(match[1]) || 0, title: String(match[2] || '').trim() }
+      if (!match) return { episodeNo: null, title: '' }
+      return { episodeNo: Number(match[1]), title: String(match[2] || '').trim() }
+    }
+    function parseEpisodeTitle(text) {
+      const header = parseEpisodeHeader(text)
+      return header.episodeNo === null ? { episodeNo: 0, title: '' } : { episodeNo: header.episodeNo, title: header.title }
     }
     const REVAMP_SCENE_RE = /^##\s*场景\s*(\d*)\s*[：:]\s*(.*)$/
     function parseEpisodeBlocks(text) {
@@ -6462,7 +6682,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       if (!match) return null
       const episode = Number(match[1])
       const shot = Number(match[2])
-      if (!Number.isFinite(episode) || episode < 1 || !Number.isFinite(shot) || shot < 1) return null
+      if (!Number.isFinite(episode) || episode < 0 || !Number.isFinite(shot) || shot < 1) return null
       const suffix = match[3] ? match[3] : ''
       return { episode, shot, suffix, canonical: canonicalProductionShotId(episode, shot, suffix) }
     }
@@ -8058,7 +8278,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const [taskModelError, setTaskModelError] = React.useState('')
       const [taskModelRecent, setTaskModelRecent] = React.useState(() => loadRecentTaskModels())
       const [costTierNotice, setCostTierNotice] = React.useState('')
-      // RC-22（v0.16.100）：项目会话绑定（默认=创建会话；改绑/解绑即时 settings-save；失败回滚）
+      // RC-22（v0.16.100）：项目会话绑定（v0.16.338：默认未绑定，需手动绑定；改绑/解绑即时 settings-save；失败回滚）
       const [rc22Tick, setRc22Tick] = React.useState(0)
       const [rc22TargetTitle, setRc22TargetTitle] = React.useState(() => (typeof options.projectTitle === 'string' ? options.projectTitle : ''))
       const [rc22Busy, setRc22Busy] = React.useState(false)
@@ -8507,7 +8727,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         }
       }
 
-      /* ---------------- RC-22（v0.16.100）：设置页「项目会话」区块（默认=创建会话；改绑/解绑即时保存；方案 B 列表按钮） ---------------- */
+      /* ---------------- RC-22（v0.16.100）：设置页「项目会话」区块（v0.16.338：默认未绑定，手动绑定；改绑/解绑即时保存；方案 B 列表按钮） ---------------- */
       const rc22HostSupported = () => versionAtLeast((status && status.version) || '', PROJECT_SESSION_MIN_HOST_VERSION)
       const rc22CurrentProjectTitle = () => (typeof options.projectTitle === 'string' ? options.projectTitle.trim() : '')
       const rc22ProjectTitles = () => {
@@ -8589,7 +8809,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const stateText = bindingRow ? (bindingRow.running ? '运行中' : '空闲') : ''
         return h('div', { className: 'ad-form-group', key: 'st-project-session' },
           h('div', { className: 'ad-sec' }, '项目会话'),
-          h('div', { className: 'ad-sub' }, '插件内需要向 Agent 投递任务的入口（当前：评审优化「提交优化指令」）默认发到该会话；仅列项目目录下短剧模式会话（不含子会话）；改绑/解绑即时保存到宿主 settings，不改变模型/检索。'),
+          h('div', { className: 'ad-sub' }, '项目会话默认「未绑定」；需要向 Agent 投递任务时才手动绑定（点「设为默认」）。仅列项目目录下短剧模式会话（不含子会话）；改绑/解绑即时保存到宿主 settings，不改变模型/检索。'),
           titles.length > 1
             ? h('div', { className: 'ad-row', style: { flexWrap: 'wrap', gap: 6, marginBottom: 6 } }, titles.map((title) => h('button', {
                 key: 'rc22-proj-' + title,
@@ -8602,7 +8822,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           h('div', { className: 'ad-project-session-row', role: 'status' },
             h('span', { className: 'ad-project-session-meta', title: binding ? String(binding.sessionId || '') : '' }, binding
               ? `默认会话：${displayName}（${rc22SessionShortOf(binding.sessionId)}）${stateText ? ' · ' + stateText : ''}${bindingRow && bindingRow.current ? ' · 当前视图' : ''} · 来源：${sourceTextOf(binding)}`
-              : '默认会话：未绑定（投递时回退当前视图，旧行为）')),
+              : '默认会话：未绑定（需手动绑定；投递回退当前视图）')),
           invalid
             ? h('div', { className: 'ad-project-session-warn ad-warn', role: 'alert', title: binding ? String(binding.sessionId || '') : '' }, `原绑定会话已失效（${rc22SessionShortOf(binding.sessionId)}；会话不存在/不在项目目录/非短剧模式），投递将回退当前视图；请改绑或解绑。`)
             : null,
@@ -9758,7 +9978,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const outlineComposingRef = React.useRef(false)
       const [characters, setCharacters] = React.useState([])
       const [episodes, setEpisodes] = React.useState([])
-      const [episodeOrder, setEpisodeOrder] = React.useState(() => initialPanelRestore && Number(initialPanelRestore.episodeOrder) > 0 ? Number(initialPanelRestore.episodeOrder) : 1)
+      const [episodeOrder, setEpisodeOrder] = React.useState(() => initialPanelRestore && Number(initialPanelRestore.episodeOrder) >= 0 ? Number(initialPanelRestore.episodeOrder) : 1)
       const [episodeText, setEpisodeText] = React.useState('')
       const [shots, setShots] = React.useState([])
       const [draftList, setDraftList] = React.useState([])
@@ -9841,6 +10061,21 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       // v0.15.1（task-108 / B2S-C）：资产库分类 + 图片可见（只读）UI 态
       const [assetCards, setAssetCards] = React.useState([])
       const [assetTypeFilter, setAssetTypeFilter] = React.useState(() => initialPanelRestore && typeof initialPanelRestore.assetTypeFilter === 'string' ? initialPanelRestore.assetTypeFilter : '全部')
+      const [assetTypesCatalog, setAssetTypesCatalog] = React.useState([])
+      const [assetTypesHash, setAssetTypesHash] = React.useState('')
+      const [assetTypesSupported, setAssetTypesSupported] = React.useState(false)
+      const [assetTypeMoreOpen, setAssetTypeMoreOpen] = React.useState(false)
+      const [assetTypeManagerOpen, setAssetTypeManagerOpen] = React.useState(false)
+      const [assetTypeFormLabel, setAssetTypeFormLabel] = React.useState('')
+      const [assetTypeFormPrefix, setAssetTypeFormPrefix] = React.useState('')
+      const [assetTypeFormDir, setAssetTypeFormDir] = React.useState('')
+      const [assetTypeFormError, setAssetTypeFormError] = React.useState('')
+      const [assetTypeManagerBusy, setAssetTypeManagerBusy] = React.useState(false)
+      const [assetTypeManagerNotice, setAssetTypeManagerNotice] = React.useState('')
+      const [assetTypeFormOpen, setAssetTypeFormOpen] = React.useState(false)
+      const [assetTypeBuiltinOpen, setAssetTypeBuiltinOpen] = React.useState(false)
+      const [assetTypeDeleteConfirm, setAssetTypeDeleteConfirm] = React.useState('')
+      const [assetTypeConflict, setAssetTypeConflict] = React.useState(false)
       const [assetQuery, setAssetQuery] = React.useState(() => initialPanelRestore && typeof initialPanelRestore.assetQuery === 'string' ? initialPanelRestore.assetQuery : '')
       const [assetSelectedId, setAssetSelectedId] = React.useState(() => initialPanelRestore && typeof initialPanelRestore.assetSelectedId === 'string' ? initialPanelRestore.assetSelectedId : null)
           const [assetStateListExpanded, setAssetStateListExpanded] = React.useState({})
@@ -9870,6 +10105,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         for (const [key, status] of assetImageLoadState) {
           if (status === 'queued' || status === 'loading') assetImageLoadState.delete(key)
         }
+        for (const [key, timer] of assetImageWatchdogTimers) { try { clearTimeout(timer) } catch (error) { /* 忽略 */ } assetImageWatchdogTimers.delete(key) }
         for (const [key, status] of legacyImageLoadState) {
           if (status === 'queued' || status === 'loading') legacyImageLoadState.delete(key)
         }
@@ -9887,6 +10123,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         setAssetImageCache({})
         setLegacyImageCache({})
         assetImageLoadState.clear()
+        for (const [key, timer] of assetImageWatchdogTimers) { try { clearTimeout(timer) } catch (error) { /* 忽略 */ } assetImageWatchdogTimers.delete(key) }
         legacyImageLoadState.clear()
       }, [openTitle])
       React.useEffect(() => { taskCenterSetProject(openTitle || '') }, [openTitle])
@@ -10924,7 +11161,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (!ids.length) return undefined
         ids.forEach((assetId) => {
           setVisualRefPreview((prev) => ({ ...prev, [assetId]: { status: 'loading' } }))
-          api('media-read', { title: openTitle, assetId }).then((result) => {
+          withMediaReadTimeout(api('media-read',  { title: openTitle, assetId })).then((result) => {
             if (cancelled) return
             const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
             const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
@@ -11233,6 +11470,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const [tabsMoreOpen, setTabsMoreOpen] = React.useState(false)
       // v0.12.1（task-8）：项目页「设置」入口的面板内设置浮层开关
       const [settingsOverlay, setSettingsOverlay] = React.useState(false)
+      const settingsPanelRef = React.useRef(null)
       // v0.14.0（task-38 / M6-1）：交接给 Agent（C 路径：生成交接指令 + 复制）状态
       const [handoffOpen, setHandoffOpen] = React.useState(false)
       const [handoffBusy, setHandoffBusy] = React.useState(false)
@@ -11354,6 +11592,9 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const wbGenCloseRef = React.useRef(null)
       const wbGenMemory = (() => { if (!globalThis.__AD_WB_GEN_PROMPT_MEMORY) globalThis.__AD_WB_GEN_PROMPT_MEMORY = new Map(); return globalThis.__AD_WB_GEN_PROMPT_MEMORY })()
       const [wbVscState, setWbVscState] = React.useState('idle')
+      const [wbVscSending, setWbVscSending] = React.useState(false)
+      const [wbVscCheckBusy, setWbVscCheckBusy] = React.useState(false)
+      const [wbVscErrorKind, setWbVscErrorKind] = React.useState('')
       const [wbVscOpen, setWbVscOpen] = React.useState(false)
       // v0.16.257（D-0104）：视频提示词放大编辑弹窗
       const [wbPromptExpanded, setWbPromptExpanded] = React.useState(false)
@@ -11430,6 +11671,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const wbSaveChainRef = React.useRef(Promise.resolve(true))
       const wbExpectedHashRef = React.useRef(null)
       const wbSaveErrorRef = React.useRef('')
+      const wbSaveErrorCodeRef = React.useRef('')
       const wbQueueCountRef = React.useRef(0)
       const wbFlushRef = React.useRef(null)
       const wbSaveRef = React.useRef(null)
@@ -11457,6 +11699,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const [storyboardPageMode, setStoryboardPageMode] = React.useState('pipeline')
       const [episodeDropdownOpen, setEpisodeDropdownOpen] = React.useState(false)
       const [episodeTitleCache, setEpisodeTitleCache] = React.useState({})
+      const episodeOrderFixRef = React.useRef('')
       const [selectedSceneIndex, setSelectedSceneIndex] = React.useState(-1)
       /* v0.16.42（P1.1）：审核页 IA 态（纯 UI；不持久化写入） */
       const p11ShowAllRef = React.useRef(false)
@@ -11673,7 +11916,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const announceSync = (text) => { try { const seq = (syncAnnounceSeqRef.current || 0) + 1; syncAnnounceSeqRef.current = seq; setSyncAnnounce(String(text || '') + (seq % 2 ? '' : '\u200b')) } catch { /* 忽略 */ } }
       const syncClearFlash = () => { if (syncStatusTimerRef.current) { clearTimeout(syncStatusTimerRef.current); syncStatusTimerRef.current = null } }
       const syncSetStatus = (status, liveText) => { setSyncStatus(status); if (liveText) announceSync(liveText); syncClearFlash(); if (status === 'updated' || status === 'latest') syncStatusTimerRef.current = setTimeout(() => { setSyncStatus('fresh'); syncStatusTimerRef.current = null }, 2500) }
-      const syncContextFor = (targetTab) => targetTab === 'episode' || targetTab === 'storyboard' ? 'ep:' + String(Number(episodeOrder) || 1) : (targetTab === 'assets' ? 'assets:' + String(assetTypeFilter || '') + '|' + String(assetQuery || '') : 'project')
+      const syncContextFor = (targetTab) => targetTab === 'episode' || targetTab === 'storyboard' ? 'ep:' + String(episodeNoOf(episodeOrder)) : (targetTab === 'assets' ? 'assets:' + String(assetTypeFilter || '') + '|' + String(assetQuery || '') : 'project')
       const syncIsAutoTab = (targetTab) => SYNC_AUTO_TABS.includes(targetTab)
       const syncIsManualTab = (targetTab) => SYNC_MANUAL_TABS.includes(targetTab)
       const syncReadTab = async (targetTab) => {
@@ -11682,8 +11925,8 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (targetTab === 'characters') return api('characters-get', { title: openTitle })
         if (targetTab === 'memory') return api('memory-get', { title: openTitle })
         if (targetTab === 'contract') return api('contract-get', { title: openTitle })
-        if (targetTab === 'episode') return api('episode-read', { title: openTitle, order: Number(episodeOrder) || 1 })
-        if (targetTab === 'storyboard') return shotGroupIdSupported === true ? api('storyboard-get', { title: openTitle, order: Number(episodeOrder) || 1, includeHashes: true }) : api('storyboard-get', { title: openTitle, order: Number(episodeOrder) || 1 })
+        if (targetTab === 'episode') return api('episode-read', { title: openTitle, order: episodeNoOf(episodeOrder) })
+        if (targetTab === 'storyboard') return shotGroupIdSupported === true ? api('storyboard-get', { title: openTitle, order: episodeNoOf(episodeOrder), includeHashes: true }) : api('storyboard-get', { title: openTitle, order: episodeNoOf(episodeOrder) })
         if (targetTab === 'assets') return api('assets-get', { title: openTitle, includeReviewHashes: true, includeAssetCategory: true, includeProjectAudio: true, includeAudioBindings: true })
         if (targetTab === 'drafts') return api('drafts-list', { title: openTitle, includeResolved: Boolean(draftIncludeResolved) })
         if (targetTab === 'tree') return api('tree', { title: openTitle })
@@ -11706,8 +11949,8 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         else if (targetTab === 'characters') setCharacters(r.characters || [])
         else if (targetTab === 'memory') setMemory(r.memory || [])
         else if (targetTab === 'contract') setContract(r.contract || null)
-        else if (targetTab === 'episode') applyEpisodeLoaded(Number(episodeOrder) || 1, r.text || '')
-        else if (targetTab === 'storyboard') applyShotsLoaded(Number(episodeOrder) || 1, r)
+        else if (targetTab === 'episode') applyEpisodeLoaded(episodeNoOf(episodeOrder), r.text || '')
+        else if (targetTab === 'storyboard') applyShotsLoaded(episodeNoOf(episodeOrder), r)
         else if (targetTab === 'assets') { setAssets(r.assets || []); setAssetCards(r.cards || r.assetCards || []) }
         else if (targetTab === 'drafts') setDraftList(r.drafts || [])
         else if (targetTab === 'tree') setTree(r.tree || null)
@@ -11952,6 +12195,12 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         setAssetShots('')
         setAssetCards([])
         setAssetTypeFilter('全部')
+        setAssetTypesCatalog([])
+        setAssetTypesHash('')
+        setAssetTypesSupported(false)
+        applyAssetTypeRegistry([])
+        setAssetTypeManagerOpen(false)
+        setAssetTypeMoreOpen(false)
         setAssetQuery('')
         setAssetSelectedId(null)
         setAssetImageIndex(0)
@@ -12144,7 +12393,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
 
       // P0-3：载入结果统一应用（手动载入 / 自动载入共用，保证载入态与磁盘内容标记一致）
       const applyEpisodeLoaded = (order, text) => {
-        const target = Number(order) || 1
+        const target = episodeNoOf(order)
         setEpisodeOrder(target)
         setEpisodeText(typeof text === 'string' ? text : '')
         setLoadedEpisodeOrder(target)
@@ -12154,7 +12403,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       }
       const applyShotsLoaded = (order, response) => {
         if (wbTimerRef.current) { clearTimeout(wbTimerRef.current); wbTimerRef.current = null }
-        const target = Number(order) || 1
+        const target = episodeNoOf(order)
         const result = response || {}
         setEpisodeOrder(target)
         setShots(result.shots || [])
@@ -12267,7 +12516,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           const prevRounds = Array.isArray(review.rounds) ? review.rounds : []
           const lastRound = prevRounds.length ? prevRounds[prevRounds.length - 1] : null
           const roundNo = Number((lastRound && lastRound.round) || nextReviewRoundNo(prevRounds) - 1) || 1
-          const pendingList = (result.drafts || []).filter((draft) => draft && draft.status === 'pending' && draft.kind === 'episode' && (Number(draft.order) === (Number(episodeOrder) || 1)))
+          const pendingList = (result.drafts || []).filter((draft) => draft && draft.status === 'pending' && draft.kind === 'episode' && (Number(draft.order) === (episodeNoOf(episodeOrder))))
           const roundNoteRe = new RegExp('R' + roundNo + '(?![0-9])')
           const matched = pendingList.find((draft) => roundNoteRe.test(String(draft.note || '')) || String(draft.note || '').includes('审核修订'))
           const pending = matched || pendingList.slice().sort((left, right) => String(right.createdAt || '').localeCompare(String(left.createdAt || '')))[0] || null
@@ -12485,7 +12734,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           if (idx >= 0) { sceneIdx = idx; setSelectedSceneIndex(idx) }
         }
         const sceneRef = (revampParsed.scenes[sceneIdx] && ('场景' + revampParsed.scenes[sceneIdx].no)) || ''
-        const episodeNo = Number(episodeOrder) || 1
+        const episodeNo = episodeNoOf(episodeOrder)
         const roundNo = nextReviewRoundNo(review.rounds)
         const built = buildReviewOptimizeInstruction({ projectTitle: openTitle, episode: episodeNo, sceneRef: sceneRef || '（未指定场次）', annotations: open, roundId: 'R' + roundNo, scriptHash: reviewSourceHash })
         return { review, open, sceneRef, episodeNo, roundNo, built }
@@ -12587,7 +12836,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           try {
             const result = await api('drafts-list', { title: openTitle })
             const list = result && Array.isArray(result.drafts) ? result.drafts : []
-            const pending = list.filter((draft) => isAgentEpisodeDraft(draft) && Number(draft.order) === (Number(episodeOrder) || 1)).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] || null
+            const pending = list.filter((draft) => isAgentEpisodeDraft(draft) && Number(draft.order) === (episodeNoOf(episodeOrder))).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] || null
             setAutoAgentDraft(pending ? { ...pending, diffStats: computeLineDiff(episodeText, String(pending.content || '')).stats } : null)
           } catch (error) { /* 轮询失败保留上一状态 */ } finally { inflight = false }
         }
@@ -12599,7 +12848,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const pending = autoAgentDraft
         if (!pending || !pending.id) return undefined
         const order = Number(pending.order)
-        if (order !== (Number(episodeOrder) || 1)) return undefined
+        if (order !== (episodeNoOf(episodeOrder))) return undefined
         if (p27AutoRef.current.attempted.has(String(pending.id))) return undefined
         if (p27AutoRef.current.inflight || revampBusy || reviewSaving) return undefined
         if (Number(loadedEpisodeOrder) !== order) { loadEpisode(order).catch(() => {}); return undefined }
@@ -12747,7 +12996,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           ...baseOverlay,
           schemaVersion: 2,
           kind: 'ai-drama-analysis',
-          episode: Number(episodeOrder) || 1,
+          episode: episodeNoOf(episodeOrder),
           source: { ...(baseOverlay.source || {}), path: '分集剧本/第' + revampPad3(episodeOrder) + '集.md', sha256: analysisSourceHash || String((baseOverlay.source && baseOverlay.source.sha256) || '') },
           directorBrief: brief,
           handoff,
@@ -13288,8 +13537,10 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       }, [s6DrawerOpen, s6Layout.tier])
       /* ------------------- v0.16.40（P0 / S1）：集切换 + 集标题缓存（0 新 api） ------------------- */
       const switchEpisode = async (order) => {
-        const target = Number(order) || 1
-        if (target === (Number(episodeOrder) || 1)) { setEpisodeDropdownOpen(false); return }
+        const target = episodeNoOf(order)
+        const currentOrder = episodeNoOf(episodeOrder)
+        const currentHeader = parseEpisodeHeader(episodeText)
+        if (target === currentOrder && loadedEpisodeOrder === target && currentHeader.episodeNo !== null && currentHeader.episodeNo === target && (tab !== 'storyboard' || loadedShotsOrder === target)) { setEpisodeDropdownOpen(false); return }
         if (wbFlushRef.current) await wbFlushRef.current().catch(() => false)
         requestLeave(() => {
           setEpisodeOrder(target)
@@ -13301,15 +13552,14 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       // 集标题缓存（仅当前集正文可得；会话内记忆，不持久化、不额外请求）
       React.useEffect(() => {
         if (!openTitle || !episodeText) return
-        const order = Number(episodeOrder) || 1
-        const parsed = parseEpisodeTitle(episodeText)
-        if (!parsed.title) return
-        setEpisodeTitleCache((prev) => (prev[order] === parsed.title ? prev : { ...prev, [order]: parsed.title }))
-      }, [openTitle, episodeOrder, episodeText])
+        const header = parseEpisodeHeader(episodeText)
+        if (header.episodeNo === null || !header.title) return
+        setEpisodeTitleCache((prev) => (prev[header.episodeNo] === header.title ? prev : { ...prev, [header.episodeNo]: header.title }))
+      }, [openTitle, episodeText])
 
       // P0-3：openProject 后自动载入当前集正文 / 分镜（只读、不阻断进入项目；not-found/空视为空项目静默，其他错误给可读提示）
       const autoLoadEpisode = async (title, order) => {
-        const target = Number(order) || 1
+        const target = episodeNoOf(order)
         try {
           const result = await api('episode-read', { title, order: target })
           applyEpisodeLoaded(target, result.text || '')
@@ -13325,7 +13575,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         }
       }
       const autoLoadShots = async (title, order) => {
-        const target = Number(order) || 1
+        const target = episodeNoOf(order)
         try {
           const result = shotGroupIdSupported === true
           ? await api('storyboard-get', { title, order: target, includeHashes: true })
@@ -13521,7 +13771,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           if (!key || coverBrokenRef.current.has(key) || coverSrcByKey[key] || coverLoadingRef.current.has(key)) continue
           coverLoadingRef.current.add(key)
           const title = String(project.title || '')
-          api('media-read', { title, path: coverPath }).then((result) => {
+          withMediaReadTimeout(api('media-read',  { title, path: coverPath })).then((result) => {
             if (cancelled) return
             const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
             const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
@@ -13539,43 +13789,11 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       }, [])
 
       // RC-22（v0.16.100）：创建项目时携带当前视图/创建会话 id（新宿主记录为 source='created'；旧宿主忽略未知参数）
-      const hostSupportsProjectSessions = () => versionAtLeast((status && status.version) || '', PROJECT_SESSION_MIN_HOST_VERSION)
-      // v0.16.156：面板打开/切换项目即把该项目绑定到当前视图会话（settings.projectSessions，复用 settings-save 既有写点）。
-      // 同会话同项目跳过；旧宿主跳过；失败不阻断打开、不刷屏。
-      const bindOpenProjectToSession = (title, cwd) => {
-        try {
-          if (!hostSupportsProjectSessions() || !settings || !title) return
-          const sessionId = rc22CurrentViewSessionId(P16_DIRECT_BRIDGE.services)
-          if (!sessionId) return
-          const base = normalizeSettings(settings)
-          const map = normalizeProjectSessions(base.projectSessions)
-          const existing = map[title]
-          if (existing && existing.sessionId === sessionId) return
-          const now = new Date().toISOString()
-          map[title] = {
-            sessionId,
-            title,
-            cwd: cwd || (existing && existing.cwd) || '',
-            preset: 'drama',
-            source: 'manual',
-            boundAt: (existing && existing.boundAt) || now,
-            updatedAt: now,
-          }
-          void api('settings-save', { settings: { ...base, projectSessions: map } })
-            .then((result) => {
-              if (result && result.settings) setSettings(normalizeSettings(result.settings))
-            })
-            .catch(() => { /* 绑定失败不阻断打开 */ })
-        } catch {
-          /* 旧宿主/异常设置结构：跳过绑定 */
-        }
-      }
       const createProject = () =>
         guard(async () => {
           const title = draftTitle.trim()
           if (!title) return
-          const createSessionId = hostSupportsProjectSessions() ? rc22CurrentViewSessionId(P16_DIRECT_BRIDGE.services) : ''
-          await api('create-project', createSessionId ? { title, sessionId: createSessionId } : { title })
+          await api('create-project', { title })
           setDraftTitle('')
           await loadList()
           say('已创建')
@@ -13609,8 +13827,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           if (restoreSnapshot && restoreEpoch !== panelRestoreEpochRef.current) return false
           const [t, c, o, ch, eps, dr, mem, wrld, prg, fin] = data
           setOpenTitle(title)
-          // v0.16.156：openProject 成功后绑定「当前会话 ↔ 项目」；不阻塞打开。
-          bindOpenProjectToSession(title, t && t.tree && typeof t.tree.path === 'string' ? t.tree.path : '')
+          // v0.16.338：默认不自动绑定项目会话；需要时由用户在设置中手动绑定（未绑定=投递回退当前视图）。
           setProjectRoot(t && t.tree && typeof t.tree.path === 'string' ? t.tree.path : '')
           setTree(t.tree)
           setContract(c.contract)
@@ -13634,9 +13851,10 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           setManifestFormat('json')
           setSrtEpisode(restoreSnapshot && Number(restoreSnapshot.srtEpisode) > 0 ? Number(restoreSnapshot.srtEpisode) : 1)
           setTab(restoreSnapshot && typeof restoreSnapshot.tab === 'string' ? restoreSnapshot.tab : 'outline')
-          const first = (eps.episodes || [])[0]
-          const firstOrder = first ? Number(first.order) || 1 : 1
-          const targetOrder = restoreSnapshot && Number(restoreSnapshot.episodeOrder) > 0 ? Number(restoreSnapshot.episodeOrder) : firstOrder
+          const episodeOrdersForOpen = (eps.episodes || []).map((item) => episodeNoOf(item.order))
+          const firstPositiveOrder = episodeOrdersForOpen.find((order) => order > 0)
+          const firstOrder = firstPositiveOrder === undefined ? (episodeOrdersForOpen.length ? episodeOrdersForOpen[0] : 1) : firstPositiveOrder
+          const targetOrder = restoreSnapshot && Number(restoreSnapshot.episodeOrder) >= 0 ? Number(restoreSnapshot.episodeOrder) : firstOrder
           setEpisodeOrder(targetOrder)
           setEpisodeText('')
           setShots([])
@@ -13850,14 +14068,14 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
 
       const loadEpisode = (order) =>
         guard(async () => {
-          const target = Number(order) || 1
+          const target = episodeNoOf(order)
           const result = await api('episode-read', { title: openTitle, order: target })
           applyEpisodeLoaded(target, result.text || '')
         })
 
       // P0-3（task-4）：空/串集覆盖守卫 —— 未载入或载入集数不匹配时不得写盘（新建集合法路径除外）
       const episodeSaveBlocked = () => {
-        const target = Number(episodeOrder) || 1
+        const target = episodeNoOf(episodeOrder)
         const diskExists = episodes.some((item) => Number(item.order) === target)
         const trimmed = String(episodeText || '').trim()
         if (loadedEpisodeOrder !== target) {
@@ -13879,7 +14097,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         guard(async () => {
           if (episodeSaveBlocked()) return false
           setSaveBlock(null)
-          const target = Number(episodeOrder) || 1
+          const target = episodeNoOf(episodeOrder)
           const result = await api('episode-write', { title: openTitle, order: target, text: episodeText })
           const eps = await api('episodes-list', { title: openTitle })
           setEpisodes(eps.episodes || [])
@@ -13898,14 +14116,35 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
 
       const loadShots = (order) =>
         guard(async () => {
-          const target = Number(order) || 1
+          const target = episodeNoOf(order)
           const result = await api('storyboard-get', { title: openTitle, order: target, ...(shotGroupIdSupported === true ? { includeHashes: true } : {}) })
           applyShotsLoaded(target, result)
         })
 
+      // v0.16.360：state 集号必须与正文首行集号一致；快照/恢复/串集时以正文集号为准自动纠正并重载一次
+      React.useEffect(() => {
+        if (!openTitle || !episodeText || (phase !== 'project' && phase !== 'restoring')) return
+        const stateOrder = episodeNoOf(episodeOrder)
+        const header = parseEpisodeHeader(episodeText)
+        const bodyOrder = header.episodeNo
+        if (bodyOrder === null) {
+          if (loadedEpisodeOrder !== 0 && loadedEpisodeOrder !== stateOrder) {
+            const noHeaderKey = String(openTitle) + '|no-header|' + String(stateOrder) + '|' + String(loadedEpisodeOrder)
+            if (episodeOrderFixRef.current !== noHeaderKey) { episodeOrderFixRef.current = noHeaderKey; loadEpisode(stateOrder).catch(() => {}) }
+          }
+          return
+        }
+        if (bodyOrder === stateOrder && loadedEpisodeOrder === stateOrder) return
+        const key = String(openTitle) + '|' + String(stateOrder) + '|' + String(bodyOrder) + '|' + String(loadedEpisodeOrder)
+        if (episodeOrderFixRef.current === key) return
+        episodeOrderFixRef.current = key
+        if (bodyOrder !== stateOrder) setEpisodeOrder(bodyOrder)
+        if (loadedEpisodeOrder !== bodyOrder) loadEpisode(bodyOrder).catch(() => {})
+      }, [openTitle, phase, episodeOrder, episodeText, loadedEpisodeOrder])
+
       // P0-3（task-4）：分镜未载入（或载入集数不匹配）时禁止写盘，避免整体覆盖磁盘分镜
       const shotsSaveBlocked = () => {
-        const target = Number(episodeOrder) || 1
+        const target = episodeNoOf(episodeOrder)
         if (loadedShotsOrder !== target) {
           setSaveBlock({ scope: 'storyboard', text: `第 ${target} 集分镜尚未载入：请先点「载入」确认磁盘内容后再保存（防止覆盖磁盘分镜）。` })
           return true
@@ -13958,7 +14197,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         setShotGroupEdits((prev) => ({ ...prev, [shotNumber]: value.trim() }))
       }
       const saveShotGroups = async () => {
-        const target = Number(episodeOrder) || 1
+        const target = episodeNoOf(episodeOrder)
         if (shotGroupSaving || !openTitle || Number(loadedShotsOrder) !== target) return false
         const edits = Object.entries(shotGroupEdits)
         if (!edits.length) return false
@@ -14012,7 +14251,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         }
         if (shotsSaveBlocked()) return false
         setSaveBlock(null)
-        const target = Number(episodeOrder) || 1
+        const target = episodeNoOf(episodeOrder)
         const result = await callStoryboardSave({ title: openTitle, order: episodeOrder, shots, ...((wbExpectedHashRef.current || storyboardExpectedHash) ? { expectedHash: wbExpectedHashRef.current || storyboardExpectedHash } : {}) })
         // v0.10（task-84）：host 返回为权威；合并回 host 未返回的未知/add-only per-shot 字段，
         // 避免保存后本地 state 被规范化返回值覆盖导致字段在会话内丢失（已知字段以 host 返回为准）。
@@ -14030,7 +14269,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const raw = String((shot && shot.shotNumber) || '')
         const match = raw.match(/(\d+)(?!.*\d)/)
         const shotNo = match ? Number(match[1]) : index + 1
-        return 'EP' + String(Number(episodeOrder) || 1) + '-Shot' + String(shotNo)
+        return 'EP' + String(episodeNoOf(episodeOrder)) + '-Shot' + String(shotNo)
       }
       const wbFallbackScript = (shot) => {
         const parts = []
@@ -14094,12 +14333,12 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         markDirty('storyboard')
         try {
           if (typeof window !== 'undefined' && window.sessionStorage) {
-            window.sessionStorage.setItem('ai-drama:wb-drafts:' + String(openTitle || '') + ':' + String(Number(episodeOrder) || 1), JSON.stringify(wbDraftRef.current))
+            window.sessionStorage.setItem('ai-drama:wb-drafts:' + String(openTitle || '') + ':' + String(episodeNoOf(episodeOrder)), JSON.stringify(wbDraftRef.current))
           }
         } catch (error) { /* 忽略存储不可用 */ }
       }
-      const wbBuildSaveSnapshot = (overrideShots) => {
-        const target = Number(episodeOrder) || 1
+      const wbBuildSaveSnapshot = (overrideShots, options) => {
+        const target = episodeNoOf(episodeOrder)
         const shotList = Array.isArray(overrideShots) ? overrideShots : (wbShotsRef.current || shots)
         return {
           title: String(openTitle || ''),
@@ -14108,6 +14347,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           draftMap: { ...(wbDraftRef.current || wbDraft || {}) },
           revision: wbDraftRevisionRef.current,
           expectedHash: storyboardExpectedHash,
+          skipDrafts: Boolean(options && options.skipDrafts),
         }
       }
       const wbPerformSave = async (snapshot, overrideShots) => {
@@ -14115,19 +14355,20 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const target = snapshot.target
         const shotList = snapshot.shotList
         if (!title || !shotList.length || loadedShotsOrder !== target) {
-          wbSaveErrorRef.current = '分镜尚未载入当前集，已拒绝保存（防跨集/覆盖）'
+          wbSaveErrorCodeRef.current = 'guard'
+          wbSaveErrorRef.current = !title ? '项目标题缺失，无法保存' : (!shotList.length ? '当前集没有可分镜，无法保存' : '分镜尚未载入，请刷新后重试')
           wbSetStatus('script', 'failed')
           wbSetStatus('prompt', 'failed')
           return false
         }
         const nextShots = shotList.map((shot, index) => {
-          const draft = snapshot.draftMap[wbShotKeyOf(shot, index)] || {}
+          const draft = snapshot.skipDrafts ? {} : (snapshot.draftMap[wbShotKeyOf(shot, index)] || {})
           const next = { ...shot }
           if (typeof draft.scriptExcerpt === 'string') next.scriptExcerpt = draft.scriptExcerpt
           if (typeof draft.videoPrompt === 'string') next.videoPrompt = draft.videoPrompt
           return next
         })
-        const latestAtStart = snapshot.revision === wbDraftRevisionRef.current && title === String(openTitle || '') && target === (Number(episodeOrder) || 1)
+        const latestAtStart = snapshot.revision === wbDraftRevisionRef.current && title === String(openTitle || '') && target === (episodeNoOf(episodeOrder))
         if (latestAtStart) {
           wbSetStatus('script', 'saving')
           wbSetStatus('prompt', 'saving')
@@ -14139,7 +14380,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             shots: nextShots,
             ...((wbExpectedHashRef.current || snapshot.expectedHash) ? { expectedHash: wbExpectedHashRef.current || snapshot.expectedHash } : {}),
           })
-          if (title === String(openTitle || '') && target === (Number(episodeOrder) || 1) && loadedShotsOrder === target) {
+          if (title === String(openTitle || '') && target === (episodeNoOf(episodeOrder)) && loadedShotsOrder === target) {
             const returned = Array.isArray(result && result.shots) ? result.shots : nextShots
             setShots((prev) => mergeShotsPreservingExtraFields(prev, returned))
             if (result && result.hashes && typeof result.hashes === 'object') {
@@ -14149,10 +14390,12 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             }
           }
           wbSavedRevisionRef.current = Math.max(Number(wbSavedRevisionRef.current) || 0, Number(snapshot.revision) || 0)
-          const stillLatest = snapshot.revision === wbDraftRevisionRef.current && title === String(openTitle || '') && target === (Number(episodeOrder) || 1)
-          if (stillLatest) {
+          const stillLatest = snapshot.revision === wbDraftRevisionRef.current && title === String(openTitle || '') && target === (episodeNoOf(episodeOrder))
+          const hasSkippedDrafts = Boolean(snapshot.skipDrafts && Object.keys(snapshot.draftMap || {}).length)
+          if (stillLatest && !hasSkippedDrafts) {
             wbDirtyRef.current = false
             clearDirty('storyboard')
+            wbSaveErrorCodeRef.current = ''
             wbSaveErrorRef.current = ''
             wbSetStatus('script', 'saved', wbClock())
             wbSetStatus('prompt', 'saved', wbClock())
@@ -14161,12 +14404,13 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             wbDirtyRef.current = true
             wbSetStatus('script', 'editing')
             wbSetStatus('prompt', 'editing')
-            if (title === String(openTitle || '') && target === (Number(episodeOrder) || 1)) wbScheduleSave()
+            if (title === String(openTitle || '') && target === (episodeNoOf(episodeOrder))) wbScheduleSave()
           }
           return true
         } catch (error) {
           const code = String((error && error.code) || '')
           const message = String((error && error.message) || error || '保存失败')
+          wbSaveErrorCodeRef.current = code || 'save-failed'
           wbSaveErrorRef.current = message.slice(0, 200)
           wbDirtyRef.current = true
           if (code === 'conflict') {
@@ -14181,8 +14425,8 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           return false
         }
       }
-      const wbSaveNow = (overrideShots) => {
-        const snapshot = wbBuildSaveSnapshot(overrideShots)
+      const wbSaveNow = (overrideShots, options) => {
+        const snapshot = wbBuildSaveSnapshot(overrideShots, options)
         wbQueueCountRef.current += 1
         setWbSaveBusy(true)
         const run = () => wbPerformSave(snapshot, overrideShots).finally(() => {
@@ -14232,16 +14476,18 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         wbShotsRef.current = nextShots
         if (previewSrc) { setWbStagingSrc(previewSrc); setWbStagingSrcState('ready') }
         markDirty('storyboard')
-        const ok = await wbSaveNow(nextShots)
+        const result = await wbSaveWithConflictMerge(nextShots, wbShotIndex, ['stagingImage'])
         setWbStagingBusy(false)
-        if (!ok) {
+        if (!result.ok) {
+          if (result.code) wbSaveErrorCodeRef.current = result.code
           setShots(previousShots)
           wbShotsRef.current = previousShots
           setWbStagingSrc(previousSrc)
-          setWbStagingError('站位图保存失败，旧图已保留；可重试')
+          setWbStagingError('站位图保存失败：' + (result.error || wbSaveErrorRef.current || '保存失败') + '；旧图已保留')
           return false
         }
         setWbStagingError('')
+        if (result.merged) say('站位图已保存（已合并最新分镜）')
         return true
       }
       const wbOnStagingFile = async (event) => {
@@ -14265,7 +14511,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           setWbStagingSrc(previewSrc)
           const payload = {
             title: openTitle,
-            episode: Number(episodeOrder) || 1,
+            episode: episodeNoOf(episodeOrder),
             shotKey: wbShotNameOf(shot, wbShotIndex),
             shotNumber: String(shot.shotNumber || ''),
             filename: name,
@@ -14438,7 +14684,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (!path) { setWbStagingSrc(''); setWbStagingSrcState('idle'); return undefined }
         let alive = true
         setWbStagingSrcState('loading')
-        api('media-read', { title: openTitle, path: path }).then((result) => {
+        withMediaReadTimeout(api('media-read',  { title: openTitle, path: path })).then((result) => {
           if (!alive) return
           const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
           const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
@@ -14556,7 +14802,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const defaultState = wbCardDefaultStateOf(card)
         const defaultStateId = defaultState ? defaultState.id : ''
         return states.map((state) => ({
-          asset: { ...asset, id: cardId + '' + state.id, source: String((state.images || [])[0] || '').trim() },
+          asset: { ...asset, id: cardId + '' + state.id, source: String((state.images || [])[0] || '').trim(), _cardId: cardId, _stateId: state.id, _stateName: state.name },
           cardId: cardId,
           stateId: state.id,
           state: state,
@@ -14765,12 +15011,19 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const key = wbPickKeyOf(id, stateId)
         setWbAssetPickSelected((prev) => prev.indexOf(key) >= 0 ? prev.filter((item) => item !== key) : prev.concat(key))
       }
-      const wbAssetThumbOf = (id) => wbAssetThumbs[String(id || '').trim()] || { state: 'idle' }
+      const wbAssetThumbKeyOf = (asset) => {
+        if (typeof asset === 'string') return String(asset || '').trim()
+        const cardId = String((asset && (asset._cardId || asset.cardId)) || (asset && asset.id) || '').trim()
+        const stateId = String((asset && (asset._stateId || asset.stateId)) || '').trim()
+        const source = String((asset && (asset.source || asset.path)) || '').trim()
+        return cardId + '' + stateId + '' + source
+      }
+      const wbAssetThumbOf = (asset) => wbAssetThumbs[wbAssetThumbKeyOf(asset)] || { state: 'idle' }
       const wbAssetThumbNode = (asset, missing) => {
         if (missing || !asset) return h('span', { className: 'ad-wb-thumb-missing', 'data-wb-thumb-state': 'missing' }, '未找到')
         const kind = String(asset.kind || '').toLowerCase()
         if (kind !== 'image') return h('span', { className: 'ad-wb-thumb-type', 'data-wb-thumb-state': 'type' }, wbAssetKindLabel(kind))
-        const thumb = wbAssetThumbOf(asset.id)
+        const thumb = wbAssetThumbOf(asset)
         if (thumb.state === 'ok' && thumb.url) return h('img', { className: 'ad-wb-thumb-img', 'data-wb-asset-thumb-img': 'true', src: thumb.url, alt: String(asset.name || '') })
         if (thumb.state === 'error') return h('span', { className: 'ad-wb-thumb-missing', 'data-wb-thumb-state': 'error' }, '未找到')
         return h('span', { className: 'ad-wb-thumb-loading', 'data-wb-thumb-state': 'loading' }, '加载中…')
@@ -14780,17 +15033,17 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           if (!asset || String(asset.kind || '').toLowerCase() !== 'image') return false
           const id = String(asset.id || '').trim()
           const pathValue = String(asset.source || asset.path || '').trim()
-          return Boolean(id && pathValue && !wbAssetThumbRequests.current[id])
+          return Boolean(id && pathValue && !wbAssetThumbRequests.current[wbAssetThumbKeyOf(asset)])
         }).slice(0, 200)
         if (!queue.length) return
         for (const asset of queue) {
-          wbAssetThumbRequests.current[String(asset.id || '').trim()] = 'queued'
+          wbAssetThumbRequests.current[wbAssetThumbKeyOf(asset)] = 'queued'
         }
         setWbAssetThumbs((prev) => {
           const next = { ...prev }
           for (const asset of queue) {
-            const id = String(asset.id || '').trim()
-            if (!next[id]) next[id] = { state: 'loading' }
+            const thumbKey = wbAssetThumbKeyOf(asset)
+            if (!next[thumbKey]) next[thumbKey] = { state: 'loading' }
           }
           return next
         })
@@ -14800,22 +15053,23 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           while (active < 4 && cursor < queue.length) {
             const asset = queue[cursor++]
             const id = String(asset.id || '').trim()
+            const thumbKey = wbAssetThumbKeyOf(asset)
             const pathValue = String(asset.source || asset.path || '').trim()
             const isProjectRelative = Boolean(pathValue) && !/^[A-Za-z]:[\\/]/.test(pathValue) && !/^[\\/]/.test(pathValue)
-            const readByAssetId = () => api('media-read', { title: openTitle, assetId: id })
+            const readByAssetId = () => withMediaReadTimeout(api('media-read',  { title: openTitle, assetId: id }))
             const readByPath = () => {
               if (!isProjectRelative || !pathValue) return Promise.reject(new Error('path-not-relative'))
-              return api('media-read', { title: openTitle, path: pathValue })
+              return withMediaReadTimeout(api('media-read',  { title: openTitle, path: pathValue }))
             }
             active += 1
-            readByAssetId().catch(() => readByPath()).then((result) => {
+            readByPath().catch(() => readByAssetId()).then((result) => {
               const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
               const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
               const mime = /^[a-z]+\/[a-z0-9.+-]+$/i.test(rawMime) ? rawMime : 'image/png'
               if (!base64) throw new Error('empty')
-              setWbAssetThumbs((prev) => ({ ...prev, [id]: { state: 'ok', url: 'data:' + mime + ';base64,' + base64 } }))
+              setWbAssetThumbs((prev) => ({ ...prev, [thumbKey]: { state: 'ok', url: 'data:' + mime + ';base64,' + base64 } }))
             }).catch(() => {
-              setWbAssetThumbs((prev) => ({ ...prev, [id]: { state: 'error' } }))
+              setWbAssetThumbs((prev) => ({ ...prev, [thumbKey]: { state: 'error' } }))
             }).finally(() => {
               active -= 1
               pump()
@@ -14832,12 +15086,12 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         return undefined
       }, [openTitle, wbShotIndex, shots, assets, assetCards, wbAssetPickerOpen])
 
-      const wbAssetReadById = (id) => api('media-read', { title: openTitle, assetId: String(id || '').trim() })
+      const wbAssetReadById = (id) => withMediaReadTimeout(api('media-read',  { title: openTitle, assetId: String(id || '').trim() }))
       const wbAssetReadByPath = (pathValue) => {
         const text = String(pathValue || '').trim()
         const relative = Boolean(text) && !/^[A-Za-z]:[\\/]/.test(text) && !/^[\\/]/.test(text)
         if (!relative) return Promise.reject(new Error('path-not-relative'))
-        return api('media-read', { title: openTitle, path: text })
+        return withMediaReadTimeout(api('media-read',  { title: openTitle, path: text }))
       }
       const wbOpenAssetPreview = async (event, entry) => {
         try { wbAssetPreviewTriggerRef.current = (event && event.currentTarget) || null } catch (error) { wbAssetPreviewTriggerRef.current = null }
@@ -14852,8 +15106,9 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         setWbAssetPreviewError('')
         setWbAssetPreviewSrc('')
         setWbAssetPreviewOpen(true)
+        const thumbKey = wbAssetThumbKeyOf(asset)
         if (kind === 'image') {
-          const cached = wbAssetThumbs[id]
+          const cached = wbAssetThumbs[thumbKey]
           if (cached && cached.state === 'ok' && cached.url) { setWbAssetPreviewSrc(cached.url); setWbAssetPreviewStatus('ready'); return }
         }
         try {
@@ -14863,7 +15118,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             const relative = Boolean(pathValue) && !/^[A-Za-z]:[\\/]/.test(pathValue) && !/^[\\/]/.test(pathValue)
             if (relative) {
               try {
-                const streamResult = await api('media-read', { title: openTitle, path: pathValue, mode: 'stream' })
+                const streamResult = await withMediaReadTimeout(api('media-read',  { title: openTitle, path: pathValue, mode: 'stream' }))
                 const stream = streamResult && streamResult.stream
                 if (stream && stream.url) {
                   setWbAssetPreviewSrc(String(stream.url))
@@ -14875,7 +15130,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             try { result = await wbAssetReadById(id) } catch (error) { result = null }
             if (!result) throw new Error('video-unavailable')
           } else {
-            result = await wbAssetReadById(id).catch(() => wbAssetReadByPath(asset.source || asset.path))
+            result = await wbAssetReadByPath(asset.source || asset.path).catch(() => wbAssetReadById(id))
           }
           const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
           const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
@@ -14925,10 +15180,10 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           // v0.16.250（D-0102）：VSC 摘要优先取**当前镜六区块**（技能 v3.1 写在顶层 shots[shotKey]），而非只给资产计数
           if (analysisOverlay) {
             const shot = shots[wbShotIndex] || {}
-            const baseKey = 'EP' + String(Number(episodeOrder) || 1).padStart(3, '0') + '-Shot' + String(shot.shotNumber || wbShotNameOf(shot, wbShotIndex) || '?')
+            const baseKey = 'EP' + String(episodeNoOf(episodeOrder)).padStart(3, '0') + '-Shot' + String(shot.shotNumber || wbShotNameOf(shot, wbShotIndex) || '?')
             const altKeys = [baseKey,
-              'EP' + String(Number(episodeOrder) || 1) + '-Shot' + String(Number(shot.shotNumber) || (wbShotIndex + 1)),
-              'EP' + String(Number(episodeOrder) || 1) + '-Shot' + String(shot.shotNumber || wbShotNameOf(shot, wbShotIndex) || '?')]
+              'EP' + String(episodeNoOf(episodeOrder)) + '-Shot' + String(Number(shot.shotNumber) || (wbShotIndex + 1)),
+              'EP' + String(episodeNoOf(episodeOrder)) + '-Shot' + String(shot.shotNumber || wbShotNameOf(shot, wbShotIndex) || '?')]
             const pools = [analysisOverlay.shots, analysisOverlay.directorBrief && analysisOverlay.directorBrief.shots]
             let raw = null
             for (const pool of pools) {
@@ -15017,7 +15272,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       React.useEffect(() => { if (settings) void wbLoadSkillInventory() }, [settings && settings.skillConfig && settings.skillConfig.active && settings.skillConfig.active.script])
       const wbGenBuildInstruction = () => {
         const shot = shots[wbShotIndex] || {}
-        const shotKey = 'EP' + String(Number(episodeOrder) || 1).padStart(3, '0') + '-Shot' + String(shot.shotNumber || wbShotNameOf(shot, wbShotIndex) || '?')
+        const shotKey = 'EP' + String(episodeNoOf(episodeOrder)).padStart(3, '0') + '-Shot' + String(shot.shotNumber || wbShotNameOf(shot, wbShotIndex) || '?')
         const scriptExcerpt = wbGenSanitize(String(wbScriptOf(shot, wbShotIndex) || '').trim()).slice(0, 800)
         const boundAssets = wbBoundAssetEntries().map((entry) => ({
           id: String(entry.asset && entry.asset.id || entry.id || ''),
@@ -15031,7 +15286,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         }).filter(Boolean).join('；') : ''
         return buildVideoPromptInstructionV1({
           projectTitle: openTitle,
-          episodeOrder: Number(episodeOrder) || 1,
+          episodeOrder: episodeNoOf(episodeOrder),
           shotKey,
           scriptExcerpt,
           boundAssets,
@@ -15106,6 +15361,10 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           setWbGenStatus('sent')
           setWbGenSentAt(Date.now())
           wbGenMemory.set(wbGenKeyOf(), { state: 'sent', requestId, sentAt: Date.now(), error: '' })
+          // v0.16.321：发送成功即关闭预览弹窗（用户要求：点「确认发送」后弹窗关闭）
+          setWbGenPreviewVisible(false)
+          const trigger = wbGenTriggerRef.current
+          if (trigger && typeof trigger.focus === 'function') setTimeout(() => { try { trigger.focus() } catch (error) { /* 忽略 */ } }, 0)
         } catch (error) {
           const message = wbGenErrorText({ error })
           setWbGenStatus('error')
@@ -15480,13 +15739,15 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (trigger && typeof trigger.focus === 'function') setTimeout(() => { try { trigger.focus() } catch (error) { /* 忽略 */ } }, 0)
       }
       const wbVscSend = async (fromRegenerate) => {
-        if (wbVscLockRef.current) return
-        if (!shots[wbShotIndex]) { setWbVscError('请先选择镜头'); return }
+        if (wbVscLockRef.current || wbVscSending) return false
+        if (!shots[wbShotIndex]) { setWbVscError('请先选择镜头'); return false }
         const rc = wbVscResolve()
-        if (!rc || !rc.ok) { setWbVscState('error'); setWbVscError('无法解析目标项目会话：' + ((rc && rc.reason) || '请先在设置中绑定默认会话')); return }
+        if (!rc || !rc.ok) { setWbVscState('error'); setWbVscErrorKind('unbound'); setWbVscError('无法解析目标项目会话：' + ((rc && rc.reason) || '请先在设置中绑定默认会话')); return false }
         wbVscLockRef.current = true
+        setWbVscSending(true)
         const requestId = (() => { try { if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return String(crypto.randomUUID()) } catch (error) { /* 忽略 */ } return 'vsc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9) })()
         setWbVscState('waiting')
+        setWbVscErrorKind('')
         setWbVscError('')
         setWbVscRequestId(requestId)
         setWbVscSentAt(Date.now())
@@ -15504,18 +15765,25 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         } catch (error) {
           const message = wbVscErrorText({ error })
           setWbVscState('error')
-          setWbVscError(message)
+          setWbVscErrorKind('send-failed')
+          setWbVscError(message + '；任务可能已在会话被取消/删除；重新发送会再排队一次')
           wbVscMemory.set(wbVscKeyOf(), { state: 'error', requestId, sentAt: 0, error: message })
+          return false
         } finally {
           wbVscLockRef.current = false
+          setWbVscSending(false)
         }
+        return true
       }
       const wbVscCheck = async (options) => {
-        if (wbVscLockRef.current) return
+        if (wbVscLockRef.current) return false
+        const manual = Boolean(options && options.manual)
+        if (manual) setWbVscCheckBusy(true)
         wbVscLockRef.current = true
         try {
           if (analysisDirty) {
             setWbVscState('error')
+            setWbVscErrorKind('read-failed')
             setWbVscError('分析内容有未保存修改，已禁止自动采纳；请先保存或到草稿区处理')
             return
           }
@@ -15523,13 +15791,14 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           const exactPending = (draftList && Array.isArray(draftList.drafts) ? draftList.drafts : []).filter((draft) => draft && draft.status === 'pending' && draft.kind === 'file' && String(draft.path || '') === analysisPathOf())
           if (exactPending.length > 1) {
             setWbVscState('error')
+            setWbVscErrorKind('read-failed')
             setWbVscError('检测到多条 analysis 待处理草稿，已禁止自动采纳')
             return
           }
           const pending = exactPending.length === 1 ? exactPending[0] : null
           const shotKeyNow = wbVscShotKey()
           const shotStillExists = (Array.isArray(shots) ? shots : []).some((row, index) => String(wbShotNameOf(row, index)) === shotKeyNow || String(row && row.shotKey || '') === shotKeyNow)
-          if (!shotStillExists) { setWbVscState('error'); setWbVscError('当前镜头已不存在，已取消自动采纳'); return }
+          if (!shotStillExists) { setWbVscState('error'); setWbVscErrorKind('read-failed'); setWbVscError('当前镜头已不存在，已取消自动采纳'); return }
           if (pending && pending.id) {
             const sigBefore = wbVscSig()
             let ok = false
@@ -15541,6 +15810,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             if (!ok) {
               setAnalysisPendingDraft(null)
               setWbVscState('error')
+              setWbVscErrorKind('read-failed')
               setWbVscError('自动采纳 VSC 草稿失败，请到草稿区手动采纳；未自动重试')
               try { await loadAnalysisOverlay() } catch (loadError) { /* 继续用当前 overlay */ }
               return
@@ -15550,6 +15820,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             const sigAfter = wbVscSig()
             if (!sigAfter || sigAfter === sigBefore) {
               setWbVscState('error')
+              setWbVscErrorKind('read-failed')
               setWbVscError('已采纳草稿但 analysis 未更新，请稍后重试或在草稿区查看')
               return
             }
@@ -15570,22 +15841,63 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             wbVscOpenModal(false)
           } else if (!(options && options.auto)) {
             setWbVscState('error')
-            setWbVscError(loadErrorText ? ('读取 VSC 简报失败：' + loadErrorText) : ('VSC 尚未生成，请稍后重试；若 Agent 仍在处理，请到项目会话查看（目标文件：' + analysisPathOf() + '）'))
+            setWbVscErrorKind('read-failed')
+            setWbVscError(loadErrorText ? ('读取 VSC 简报失败：' + loadErrorText + '；任务可能已在会话被取消/删除；重新发送会再排队一次（目标文件：' + analysisPathOf() + '）') : ('VSC 尚未生成，请稍后重试；任务可能已在会话被取消/删除；重新发送会再排队一次（目标文件：' + analysisPathOf() + '）'))
           }
         } finally {
           wbVscLockRef.current = false
+          if (manual) setWbVscCheckBusy(false)
         }
+        return true
       }
+      const wbVscBindingOk = () => { try { const rc = wbVscResolve(); return Boolean(rc && rc.ok) } catch (error) { return false } }
+      const wbVscGoBind = () => { setSettingsOverlay(true) }
       const wbVscClick = (event) => {
         try { wbVscTriggerRef.current = (event && event.currentTarget) || null } catch (error) { wbVscTriggerRef.current = null }
         if (!shots[wbShotIndex]) { setWbVscError('请先选择镜头'); return }
-        if (wbVscState === 'waiting' || wbVscState === 'error') { wbVscCheck().catch(() => {}); return }
+        if (wbVscSending || wbVscLockRef.current || wbVscCheckBusy) return
+        const bound = wbVscBindingOk()
+        if (!bound) { wbVscGoBind(); return }
+        if (wbVscState === 'waiting') {
+          if (Date.now() - Number(wbVscSentAt || 0) < 5000) return
+          wbVscCheck({ manual: true }).catch(() => {})
+          return
+        }
+        if (wbVscState === 'error') {
+          wbVscSend(true).catch(() => {})
+          return
+        }
         if (wbVscState === 'ready' || wbVscHasContent()) {
-          // v0.16.214（D-0095）：打开简报前重读 overlay（重新生成/Agent 直接写文件后无需再按一次）
           loadAnalysisOverlay().then(() => { setWbVscState('ready'); wbVscOpenModal(false) }).catch(() => { setWbVscState('ready'); wbVscOpenModal(false) })
           return
         }
         wbVscSend(false).catch(() => {})
+      }
+      const wbVscSecondaryClick = (event) => {
+        try { wbVscTriggerRef.current = (event && event.currentTarget) || null } catch (error) { wbVscTriggerRef.current = null }
+        if (wbVscSending || wbVscLockRef.current || wbVscCheckBusy) return
+        const bound = wbVscBindingOk()
+        if (wbVscState === 'waiting' && Date.now() - Number(wbVscSentAt || 0) >= 5000 && bound) { wbVscSend(true).catch(() => {}); return }
+        if (wbVscState === 'error' && bound) { wbVscCheck({ manual: true }).catch(() => {}); return }
+        if (analysisDirty) { switchTab('drafts'); return }
+      }
+      const wbVscElapsed = () => Math.max(0, Date.now() - Number(wbVscSentAt || 0))
+      const wbVscPrimaryDisabled = () => !shots[wbShotIndex] || wbVscSending || wbVscCheckBusy || (wbVscState === 'waiting' && wbVscElapsed() < 5000)
+      const wbVscPrimaryLabel = () => {
+        if (wbVscSending || (wbVscState === 'waiting' && wbVscElapsed() < 5000)) return 'VSC 发送中…'
+        if (wbVscCheckBusy) return '检查中…'
+        if (!wbVscBindingOk()) return '去绑定项目会话'
+        if (wbVscState === 'waiting') return '检查结果'
+        if (wbVscState === 'error') return '重新发送 VSC 简报'
+        if (wbVscState === 'ready' || wbVscHasContent()) return '查看VSC简报'
+        return '生成VSC简报'
+      }
+      const wbVscSecondaryLabel = () => {
+        if (wbVscSending || wbVscCheckBusy) return ''
+        if (wbVscState === 'waiting' && wbVscElapsed() >= 5000) return '重新发送'
+        if (wbVscState === 'error' && wbVscBindingOk()) return '再检查一次'
+        if (analysisDirty) return '去草稿区'
+        return ''
       }
       const wbVscRegenerate = () => { wbVscSend(true).catch(() => {}) }
       React.useEffect(() => {
@@ -15598,7 +15910,8 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           if (stopped) return
           if (Date.now() - startedAt > 5 * 60 * 1000) {
             setWbVscState('error')
-            setWbVscError('未检测到 VSC 更新（超时）：请确认项目内已写入 ' + analysisPathOf() + '；可再次点击按钮查看或重新生成')
+            setWbVscErrorKind('timeout')
+            setWbVscError('未检测到 VSC 更新（超时）：任务可能已在会话被取消/删除；重新发送会再排队一次。目标文件：' + analysisPathOf())
             stopped = true
             return
           }
@@ -15663,6 +15976,57 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         return () => window.removeEventListener('keydown', onKey)
       }, [wbVscOpen])
 
+      // v0.16.358：409 冲突时自动读取最新分镜，仅把本次目标镜的指定字段合并后重试一次
+      const wbSaveWithConflictMerge = async (desiredShots, shotIndex, fields) => {
+        const first = await wbSaveNow(desiredShots)
+        if (first) return { ok: true, merged: false, error: '' }
+        const firstCode = String(wbSaveErrorCodeRef.current || '')
+        if (firstCode !== 'conflict') return { ok: false, merged: false, error: String(wbSaveErrorRef.current || '保存失败') }
+        const title = String(openTitle || '')
+        const target = episodeNoOf(episodeOrder)
+        if (!title || loadedShotsOrder !== target) return { ok: false, merged: false, error: '分镜尚未载入，请刷新后重试' }
+        let latest = null
+        try {
+          latest = await api('storyboard-get', { title, order: target, ...(shotGroupIdSupported === true ? { includeHashes: true } : {}) })
+        } catch (error) {
+          return { ok: false, merged: false, error: '自动合并失败：无法读取最新分镜（' + String((error && error.message) || error || '读取失败') + '）' }
+        }
+        const latestShots = Array.isArray(latest && latest.shots) ? latest.shots.map((shot) => ({ ...shot })) : []
+        if (!latestShots.length) return { ok: false, merged: false, error: '自动合并失败：最新分镜为空，未写入' }
+        const wanted = desiredShots[shotIndex]
+        if (!wanted) return { ok: false, merged: false, error: '当前镜头不存在，未写入' }
+        const wantedNumber = String(wanted.shotNumber || '').trim()
+        let latestIndex = -1
+        if (wantedNumber) {
+          const matches = latestShots.map((shot, index) => ({ shot, index })).filter((row) => String(row.shot.shotNumber || '').trim() === wantedNumber)
+          if (matches.length > 1) return { ok: false, merged: false, code: 'duplicate-shot', error: '自动合并中止：最新分镜中镜号 ' + wantedNumber + ' 出现 ' + matches.length + ' 次（重复），请先修复分镜后重试' }
+          if (matches.length === 1) latestIndex = matches[0].index
+        } else if (shotIndex < latestShots.length) {
+          latestIndex = shotIndex
+        }
+        if (latestIndex < 0) return { ok: false, merged: false, error: '当前镜头在最新分镜中已不存在，未写入；请刷新后重试' }
+        const merged = latestShots.slice()
+        const patch = {}
+        for (const field of fields) {
+          if (field === 'assetStateBindings') {
+            if (Object.prototype.hasOwnProperty.call(wanted, 'assetStateBindings')) patch[field] = Array.isArray(wanted.assetStateBindings) ? wanted.assetStateBindings.map((row) => ({ ...row })) : undefined
+          } else if (field === 'assetIds') {
+            patch[field] = Array.isArray(wanted.assetIds) ? wanted.assetIds.slice() : []
+          } else {
+            patch[field] = wanted[field]
+          }
+        }
+        merged[latestIndex] = { ...merged[latestIndex], ...patch }
+        if (Object.prototype.hasOwnProperty.call(patch, 'assetStateBindings') && patch.assetStateBindings === undefined) delete merged[latestIndex].assetStateBindings
+        if (title !== String(openTitle || '') || target !== episodeNoOf(episodeOrder) || loadedShotsOrder !== target) return { ok: false, merged: false, error: '分镜集数已变化，已取消自动合并写入' }
+        setShots(merged)
+        wbShotsRef.current = merged
+        const latestHashes = latest && latest.hashes && typeof latest.hashes === 'object' ? (latest.hashes.expectedHash && typeof latest.hashes.expectedHash === 'object' ? latest.hashes.expectedHash : latest.hashes) : null
+        if (latestHashes) { wbExpectedHashRef.current = latestHashes; setStoryboardExpectedHash(latestHashes) }
+        const retry = await wbSaveNow(merged, { skipDrafts: true })
+        if (!retry) return { ok: false, merged: false, error: String(wbSaveErrorRef.current || '自动合并重试失败') }
+        return { ok: true, merged: true, error: '' }
+      }
       const wbPersistAssetBindings = async (nextIds, nextBindings) => {
         const previousShots = wbShotsRef.current || shots
         const nextShots = previousShots.map((item, index) => {
@@ -15678,14 +16042,16 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         markDirty('storyboard')
         setWbAssetSaving(true)
         setWbAssetError('')
-        const ok = await wbSaveNow(nextShots)
+        const result = await wbSaveWithConflictMerge(nextShots, wbShotIndex, ['assetIds', 'assetStateBindings'])
         setWbAssetSaving(false)
-        if (!ok) {
+        if (!result.ok) {
+          if (result.code) wbSaveErrorCodeRef.current = result.code
           setShots(previousShots)
           wbShotsRef.current = previousShots
-          setWbAssetError('资产绑定保存失败，已恢复原绑定；可重试')
+          setWbAssetError('资产绑定保存失败：' + (result.error || wbSaveErrorRef.current || '保存失败') + '；已恢复原绑定')
           return false
         }
+        if (result.merged) say('资产绑定已保存（已合并最新分镜）')
         return true
       }
       const wbPersistAssetIds = async (nextIds) => wbPersistAssetBindings(nextIds, wbStateBindingsOf(shots[wbShotIndex]))
@@ -15775,7 +16141,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const video = wbVideoSelectedAsset() || wbVideoAssets()[0]
         if (!video) { say('本镜没有视频文件'); return }
         try {
-          const result = await api('media-read', { title: openTitle, action: 'reveal', path: video.source || '' })
+          const result = await withMediaReadTimeout(api('media-read',  { title: openTitle, action: 'reveal', path: video.source || '' }))
           if (result && result.revealed === false) {
             const relative = String(result.path || '')
             const reason = String(result.reason || '')
@@ -15845,7 +16211,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       }, [episodeOrder, openTitle])
       React.useEffect(() => {
         if (tab !== 'storyboard' || !openTitle) return undefined
-        const target = Number(episodeOrder) || 1
+        const target = episodeNoOf(episodeOrder)
         if (loadedShotsOrder !== target) loadShots(episodeOrder).catch(() => {})
         if (!Array.isArray(assets) || !assets.length) loadAssets({ keepView: true }).catch(() => {})
         return undefined
@@ -15863,7 +16229,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (!openTitle) return undefined
         try {
           if (typeof window !== 'undefined' && window.sessionStorage) {
-            const raw = window.sessionStorage.getItem('ai-drama:wb-drafts:' + String(openTitle) + ':' + String(Number(episodeOrder) || 1))
+            const raw = window.sessionStorage.getItem('ai-drama:wb-drafts:' + String(openTitle) + ':' + String(episodeNoOf(episodeOrder)))
             if (raw) {
               const parsed = JSON.parse(raw)
               if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length) {
@@ -16023,7 +16389,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           const videoRefs = wbVideoReferenceImages()
           let estimate = null
           const estimateCount = Math.max(1, Number(videoParams.count) || 1)
-          try { estimate = await api('estimate-generation', { title: openTitle, kind: 'video', count: estimateCount, episode: Number(episodeOrder) || 1 }) } catch { estimate = null }
+          try { estimate = await api('estimate-generation', { title: openTitle, kind: 'video', count: estimateCount, episode: episodeNoOf(episodeOrder) }) } catch { estimate = null }
           setWbVideoPreview({ shotIndex: wbShotIndex, shotNumber, prompt: String(shot.videoPrompt || '').trim(), ratio: videoParams.ratio === 'adaptive' ? wbVideoRatio() : videoParams.ratio, backend: 'libtv', videoParams, mode: videoParams.mode, referenceAssets: videoRefs.map((row) => ({ id: row.id, stateId: row.stateId, name: row.name })), estimate })
           if (autoTextMode) setWbVideoNotice('本镜无参考图，已按文生视频生成')
           setWbVideoPreviewOpen(true)
@@ -16042,7 +16408,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         try {
           const planResult = await api('plan-batch', {
             title: openTitle,
-            plan: { episode: Number(episodeOrder) || 1, kind: 'video', backend: 'libtv', shots: [preview.shotNumber], ratio: preview.ratio, resolution: preview.videoParams.resolution, duration: preview.videoParams.duration, enableSound: preview.videoParams.enableSound, model: preview.videoParams.model, mode: preview.mode, referenceAssets: preview.referenceAssets },
+            plan: { episode: episodeNoOf(episodeOrder), kind: 'video', backend: 'libtv', shots: [preview.shotNumber], ratio: preview.ratio, resolution: preview.videoParams.resolution, duration: preview.videoParams.duration, enableSound: preview.videoParams.enableSound, model: preview.videoParams.model, mode: preview.mode, referenceAssets: preview.referenceAssets },
           })
           const plan = planResult && planResult.plan && typeof planResult.plan === 'object' ? planResult.plan : null
           const items = plan && Array.isArray(plan.items) ? plan.items : []
@@ -16050,7 +16416,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             // v0.16.254（D-0103）：计划为空时自愈重试一次（不带 shots 过滤，取当前镜）并带诊断
             let retryItems = []
             try {
-              const retry = await api('plan-batch', { title: openTitle, plan: { episode: Number(episodeOrder) || 1, kind: 'video', backend: 'libtv', ratio: preview.ratio, resolution: preview.videoParams.resolution, duration: preview.videoParams.duration, enableSound: preview.videoParams.enableSound, mode: preview.mode, referenceAssets: preview.referenceAssets } })
+              const retry = await api('plan-batch', { title: openTitle, plan: { episode: episodeNoOf(episodeOrder), kind: 'video', backend: 'libtv', ratio: preview.ratio, resolution: preview.videoParams.resolution, duration: preview.videoParams.duration, enableSound: preview.videoParams.enableSound, mode: preview.mode, referenceAssets: preview.referenceAssets } })
               const retryPlan = retry && retry.plan && typeof retry.plan === 'object' ? retry.plan : {}
               const all = Array.isArray(retryPlan.items) ? retryPlan.items : []
               retryItems = all.filter((item) => String((item && item.shotNumber) || '').trim() === String(preview.shotNumber || '').trim())
@@ -16135,7 +16501,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (!pathValue) { setWbVideoStream({ status: 'idle', url: '', message: '' }); return undefined }
         let alive = true
         setWbVideoStream({ status: 'loading', url: '', message: '' })
-        api('media-read', { title: openTitle, path: pathValue, mode: 'stream' }).then((result) => {
+        withMediaReadTimeout(api('media-read',  { title: openTitle, path: pathValue, mode: 'stream' })).then((result) => {
           if (!alive) return
           const stream = result && result.stream
           if (stream && stream.url) setWbVideoStream({ status: 'ready', url: String(stream.url), message: '' })
@@ -16354,9 +16720,13 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
                 h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-gen-prompt': 'true', ref: wbGenTriggerRef, disabled: !current || wbGenStatus === 'sending' || (wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000), title: '使用 storyboard-seedance 生成当前镜分镜提示词', onClick: wbGenOpenPreview }, wbGenStatus === 'sending' ? '发送中…' : wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? '已发送' : wbGenStatus === 'error' ? '重试生成分镜提示词' : '生成分镜提示词'),
 wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { className: 'ad-wb-gen-status' }, '已发送，请到项目会话查看回复') : null,
                 wbGenStatus === 'error' && wbGenError ? h('span', { className: 'ad-wb-gen-status', 'data-error': 'true', title: wbGenError }, wbGenError) : null,
-                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-vsc-button': 'true', ref: wbVscTriggerRef, disabled: !current || (wbVscState === 'waiting' && Date.now() - wbVscSentAt < 5000), onClick: wbVscClick }, wbVscState === 'waiting' ? 'VSC 生成中…' : wbVscState === 'error' ? '重试生成VSC' : (wbVscState === 'ready' || wbVscHasContent()) ? '查看VSC简报' : '生成VSC简报'),
-                wbVscState === 'waiting' ? h('span', { className: 'ad-wb-vsc-status' }, Date.now() - wbVscSentAt < 5000 ? '已发送，等待生成…' : '已发送；再次点击检查结果') : null,
-                wbVscState === 'error' && wbVscError ? h('span', { className: 'ad-wb-vsc-status', 'data-error': 'true', title: wbVscError }, wbVscError) : null,
+                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-vsc-button': 'true', ref: wbVscTriggerRef, disabled: wbVscPrimaryDisabled(), 'aria-busy': (wbVscSending || wbVscCheckBusy || (wbVscState === 'waiting' && wbVscElapsed() < 5000)) ? 'true' : undefined, title: wbVscState === 'error' && wbVscError ? wbVscError : undefined, onClick: wbVscClick }, wbVscPrimaryLabel()),
+                wbVscSecondaryLabel() ? h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-vsc-secondary': 'true', disabled: wbVscSending || wbVscCheckBusy, onClick: wbVscSecondaryClick }, wbVscSecondaryLabel()) : null,
+                analysisDirty && wbVscSecondaryLabel() !== '去草稿区' ? h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-vsc-drafts': 'true', disabled: wbVscSending || wbVscCheckBusy, onClick: () => switchTab('drafts') }, '去草稿区') : null,
+                wbVscState === 'waiting' ? h('span', { className: 'ad-wb-vsc-status', 'data-wb-vsc-status': 'waiting' }, wbVscElapsed() < 5000 ? '已发送，等待生成…' : '已发送；可检查结果，或点「重新发送」再排队一次') : null,
+                wbVscCheckBusy ? h('span', { className: 'ad-wb-vsc-status', 'data-wb-vsc-status': 'checking' }, '检查中…') : null,
+                wbVscState === 'error' && wbVscError ? h('span', { className: 'ad-wb-vsc-status', 'data-error': 'true', 'data-wb-vsc-status': 'error', title: wbVscError }, wbVscError) : null,
+                analysisDirty ? h('span', { className: 'ad-wb-vsc-status', 'data-wb-vsc-status': 'dirty' }, '分析内容有未保存修改；重发不会自动保存/采纳') : null,
                 h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-prompt-expand': 'true', title: '放大编辑提示词', 'aria-label': '放大编辑视频提示词', onClick: () => setWbPromptExpanded(true) }, '⤢'))),
             h('textarea', {
               className: 'ad-wb-editor',
@@ -16388,9 +16758,10 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
               h('div', { className: 'ad-wb-vsc-foot' },
                 h('span', { className: 'hint' }, '只读展示；如需更新请重新生成'),
                 h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-vsc-refresh': 'true', onClick: () => { loadAnalysisOverlay().then(() => { setWbVscState('ready') }).catch(() => {}) } }, '刷新'),
-                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-vsc-regenerate': 'true', onClick: wbVscRegenerate }, '重新生成'),
+                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-vsc-regenerate': 'true', onClick: wbVscRegenerate }, '重新发送 VSC 简报'),
                 h('button', { type: 'button', className: 'ad-btn ad-primary ad-sm', 'data-wb-vsc-close-btn': 'true', onClick: wbVscCloseModal }, '关闭')))) : null,
-          wbGenPreviewVisible && (wbGenStatus === 'preview' || wbGenStatus === 'sent') ? h('div', { className: 'ad-wb-backdrop', 'data-wb-gen-preview': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) wbGenClosePreview() } },
+          // v0.16.322：失败/发送中也保留预览弹窗（失败可原地重试），成功才由 wbGenSend 关闭
+          wbGenPreviewVisible && (wbGenStatus === 'preview' || wbGenStatus === 'sent' || wbGenStatus === 'sending' || wbGenStatus === 'error') ? h('div', { className: 'ad-wb-backdrop', 'data-wb-gen-preview': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) wbGenClosePreview() } },
             h('div', { className: 'ad-wb-gen-preview', role: 'dialog', 'aria-modal': 'true', 'aria-label': '生成提示词预览', ref: wbGenDialogRef },
               h('div', { className: 'ad-wb-gen-preview-head' }, h('span', null, '生成分镜提示词 · 预览'), h('button', { type: 'button', ref: wbGenCloseRef, 'data-wb-gen-preview-close': 'true', 'aria-label': '关闭预览', onClick: wbGenClosePreview }, '×')),
               h('div', { className: 'ad-wb-gen-preview-meta' },
@@ -16398,12 +16769,13 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                 h('span', null, '会话：' + String((wbGenTarget && wbGenTarget.sessionId) || '—').slice(0, 12) + '…'),
                 h('span', { 'data-wb-gen-count': String(String(wbGenText || '').length) }, '字符数 ' + String(String(wbGenText || '').length) + '（不限总长）'),
               ),
+              wbGenStatus === 'error' && wbGenError ? h('div', { className: 'ad-err', role: 'alert', 'data-wb-gen-preview-error': 'true', style: { margin: '0 12px 8px' } }, '发送失败：' + wbGenError + '（可修改后重试，或取消关闭）') : null,
               h('pre', { className: 'ad-wb-gen-preview-body', 'data-wb-gen-preview-body': 'true' }, wbGenText),
               h('div', { className: 'ad-wb-gen-preview-foot' },
                 h('span', { className: 'hint' }, '使用 storyboard-seedance 技能处理当前镜信息；可复制提示词；VSC 摘要仅参考；确认发送将消耗 1 次模型调用。'),
                 h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-gen-copy': 'true', disabled: !wbGenText, onClick: () => { copyPlainText(wbGenText, '已复制生成提示词指令') } }, '复制提示词'),
                 h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-gen-cancel': 'true', disabled: wbGenStatus === 'sending', onClick: wbGenClosePreview }, '取消'),
-                h('button', { type: 'button', className: 'ad-btn ad-primary ad-sm', 'data-wb-gen-confirm': 'true', disabled: !wbGenTarget || !wbGenTarget.ok, onClick: () => { wbGenSend().catch(() => {}) } }, '确认发送')))) : null,
+                h('button', { type: 'button', className: 'ad-btn ad-primary ad-sm', 'data-wb-gen-confirm': 'true', disabled: !wbGenTarget || !wbGenTarget.ok || wbGenStatus === 'sending', onClick: () => { wbGenSend().catch(() => {}) } }, '确认发送')))) : null,
           wbAssetPreviewOpen ? h('div', { className: 'ad-wb-backdrop', 'data-wb-asset-preview': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) wbCloseAssetPreview() } },
             h('div', { className: 'ad-wb-asset-preview', role: 'dialog', 'aria-modal': 'true', 'aria-label': '资产预览', ref: wbAssetPreviewDialogRef },
               h('div', { className: 'ad-wb-asset-preview-head' },
@@ -16513,7 +16885,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         setCharacters(ch.characters || [])
         setEpisodes(eps.episodes || [])
         setShots(sb.shots || [])
-        setLoadedShotsOrder(Number(episodeOrder) || 1)
+        setLoadedShotsOrder(episodeNoOf(episodeOrder))
         // 草稿采纳可能改写剧本正文：本地 episodeText 可能已过期 → 失效载入态，保存前必须先「载入」（防空覆盖）
         setLoadedEpisodeOrder(0)
         setTree(tr.tree)
@@ -16917,7 +17289,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           say('文档已保存')
           if (docPath === docFallbackPath()) {
             setEpisodeText(docText)
-            setLoadedEpisodeOrder(Number(episodeOrder) || 1)
+            setLoadedEpisodeOrder(episodeNoOf(episodeOrder))
             setEpisodeDiskHadContent(Boolean(String(docText || '').trim()))
             setEpisodeLoadError('')
             clearDirty('episode')
@@ -17192,7 +17564,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
       // 跳转：有镜号 → 分镜页定位该镜；无镜号 → 剧本页定位场次（Q7 单集范围）
       const jumpToFinding = (finding) => {
         const loc = (finding && finding.location) || {}
-        const episode = Number(loc.episode) || Number(reviewEpisode) || Number(episodeOrder) || 1
+        const episode = Number(loc.episode) || Number(reviewEpisode) || episodeNoOf(episodeOrder)
         // P0-1（task-4）：审读「跳转定位」会切换页签并重新载入内容，有未保存修改时先走三选一守卫
         requestLeave(() => {
           setReviewJump({
@@ -17546,7 +17918,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
       const resolveAssetStreamMode = (samplePath, signal) => {
         if (assetStreamProbeRef.current === 'supported' || assetStreamProbeRef.current === 'unsupported') return Promise.resolve(assetStreamProbeRef.current)
         if (!assetStreamProbePromiseRef.current) {
-          assetStreamProbePromiseRef.current = api('media-read', { title: openTitle, path: samplePath, mode: 'stream' }, signal)
+          assetStreamProbePromiseRef.current = withMediaReadTimeout(api('media-read',  { title: openTitle, path: samplePath, mode: 'stream' }, signal))
             .then((result) => {
               const url = result && result.stream && result.stream.url ? String(result.stream.url) : ''
               assetStreamProbeRef.current = url ? 'supported' : 'unsupported'
@@ -17562,7 +17934,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         return assetStreamProbePromiseRef.current
       }
       const fetchAssetImageBase64 = (pathValue, signal) =>
-        api('media-read', { title: openTitle, path: pathValue }, signal).then(async (result) => {
+        withMediaReadTimeout(api('media-read',  { title: openTitle, path: pathValue }, signal)).then(async (result) => {
           const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
           const mime = /^[a-z]+\/[a-z0-9.+-]+$/i.test(rawMime) ? rawMime : 'application/octet-stream'
           const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
@@ -17572,11 +17944,11 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         })
       const fetchAssetImageSource = (pathValue, mode, signal) => {
         if (mode !== 'supported') return fetchAssetImageBase64(pathValue, signal)
-        return api('media-read', { title: openTitle, path: pathValue, mode: 'stream' }, signal).then(async (result) => {
+        return withMediaReadTimeout(api('media-read',  { title: openTitle, path: pathValue, mode: 'stream' }, signal)).then(async (result) => {
           const stream = result && result.stream && typeof result.stream === 'object' ? result.stream : null
           const url = stream && stream.url ? String(stream.url) : ''
           if (!url) throw new Error('stream URL 为空')
-          const mtimeMs = Number(stream.mtimeMs) || await fetchAssetStreamMtimeMs(url)
+          const mtimeMs = Number(stream.mtimeMs) || await withAssetImageTimeout(fetchAssetStreamMtimeMs(url), 3000, 0)
           return {
             source: url,
             stream: true,
@@ -17598,7 +17970,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         assetImageLoadState.set(pathValue, 'fallback')
         const epoch = assetImageEpochRef.current
         const signal = assetImageAbortRef.current ? assetImageAbortRef.current.signal : undefined
-        api('media-read', { title: openTitle, path: pathValue }, signal).then((result) => {
+        withMediaReadTimeout(api('media-read',  { title: openTitle, path: pathValue }, signal)).then((result) => {
           if (epoch !== assetImageEpochRef.current || (signal && signal.aborted)) return
           const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
           const mime = /^[a-z]+\/[a-z0-9.+-]+$/i.test(rawMime) ? rawMime : 'application/octet-stream'
@@ -17613,6 +17985,21 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           setAssetImageCache((prev) => trimImageCacheLru({ ...prev, [pathValue]: { status: 'error' } }))
         })
       }
+      const clearAssetImageWatchdog = (pathValue) => {
+        const timer = assetImageWatchdogTimers.get(pathValue)
+        if (timer) { try { clearTimeout(timer) } catch (error) { /* 忽略 */ } assetImageWatchdogTimers.delete(pathValue) }
+      }
+      const armAssetImageWatchdog = (pathValue) => {
+        clearAssetImageWatchdog(pathValue)
+        const timer = setTimeout(() => {
+          assetImageWatchdogTimers.delete(pathValue)
+          const state = assetImageLoadState.get(pathValue)
+          if (state !== 'loading' && state !== 'queued') return
+          assetImageLoadState.set(pathValue, 'error')
+          setAssetImageCache((prev) => trimImageCacheLru({ ...prev, [pathValue]: { status: 'error', error: '图片加载超时，请点击重试' } }))
+        }, ASSET_IMAGE_WATCHDOG_MS)
+        assetImageWatchdogTimers.set(pathValue, timer)
+      }
       const ensureAssetImages = (rawList) => {
         if (!openTitle) return
         const epoch = assetImageEpochRef.current
@@ -17625,7 +18012,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         }
         const pending = candidates.filter((pathValue) => !assetImageLoadState.has(pathValue))
         if (!pending.length) return
-        for (const pathValue of pending) assetImageLoadState.set(pathValue, 'queued')
+        for (const pathValue of pending) { assetImageLoadState.set(pathValue, 'queued'); armAssetImageWatchdog(pathValue) }
         assetPerfBump('setAssetImageCache')
         setAssetImageCache((prev) => {
           const next = { ...prev }
@@ -17646,7 +18033,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           resolveAssetStreamMode(batch[0], signal).then((mode) => {
             if (mode === 'aborted' || epoch !== assetImageEpochRef.current || (signal && signal.aborted)) {
               if (mode !== 'aborted') assetPerfBump('epochSkippedWrites')
-              for (const pathValue of batch) assetImageLoadState.delete(pathValue)
+              for (const pathValue of batch) { assetImageLoadState.delete(pathValue); clearAssetImageWatchdog(pathValue) }
               return
             }
             const requests = batch.map((pathValue) => {
@@ -17658,7 +18045,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             Promise.all(requests).then(async (results) => {
               if (epoch !== assetImageEpochRef.current || (signal && signal.aborted)) {
                 assetPerfBump('epochSkippedWrites')
-                for (const item of results) assetImageLoadState.delete(item.pathValue)
+                for (const item of results) { assetImageLoadState.delete(item.pathValue); clearAssetImageWatchdog(item.pathValue) }
                 return
               }
               const enriched = await Promise.all(results.map(async (item) => {
@@ -17668,12 +18055,20 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                 const mime = String(result.mime || '')
                 const identity = String(result.identity || '')
                 const mtimeMs = Number(result.mtimeMs) || 0
-                let thumbUrl = await readAssetThumb(openTitle, item.pathValue, size, mtimeMs, identity)
-                if (!thumbUrl) {
-                  thumbUrl = await buildAssetThumbnail(result.source)
-                  if (thumbUrl) await writeAssetThumb(openTitle, item.pathValue, size, mtimeMs, identity, thumbUrl)
+                let thumbUrl = ''
+                try {
+                  // >2MB 大图跳过 IndexedDB 缩略图，直接用原图/stream，避免解码+编码雪崩
+                  if (size <= ASSET_IMAGE_LARGE_BYTES) {
+                    thumbUrl = await withAssetImageTimeout(readAssetThumb(openTitle, item.pathValue, size, mtimeMs, identity), ASSET_THUMB_IO_TIMEOUT_MS, '')
+                    if (!thumbUrl) {
+                      thumbUrl = await withAssetImageTimeout(buildAssetThumbnail(result.source), ASSET_THUMB_BUILD_TIMEOUT_MS, '')
+                      if (thumbUrl) await withAssetImageTimeout(writeAssetThumb(openTitle, item.pathValue, size, mtimeMs, identity, thumbUrl), ASSET_THUMB_IO_TIMEOUT_MS, false)
+                    }
+                  }
+                } catch (error) {
+                  thumbUrl = ''
                 }
-                return { ...item, thumbUrl, size, mtimeMs, identity, stream: Boolean(result.stream), expiresAt: Number(result.expiresAt) || 0 }
+                return { ...item, thumbUrl, size, mtimeMs, identity, stream: Boolean(result.stream), expiresAt: Number(result.expiresAt) || 0, huge: size > ASSET_IMAGE_HUGE_BYTES, oversize: size > ASSET_IMAGE_HUGE_BYTES && !Boolean(result.stream) }
               }))
               if (epoch !== assetImageEpochRef.current || (signal && signal.aborted)) {
                 assetPerfBump('epochSkippedWrites')
@@ -17688,11 +18083,20 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                   if (item.error) {
                     if (isAbortError(item.error)) assetImageLoadState.delete(item.pathValue)
                     else assetImageLoadState.set(item.pathValue, 'error')
-                    next[item.pathValue] = { status: 'error' }
+                    clearAssetImageWatchdog(item.pathValue)
+                    next[item.pathValue] = { status: 'error', error: String((item.error && item.error.message) || '图片读取失败') }
+                    changed = true
+                    continue
+                  }
+                  if (item.oversize === true) {
+                    assetImageLoadState.set(item.pathValue, 'error')
+                    clearAssetImageWatchdog(item.pathValue)
+                    next[item.pathValue] = { status: 'error', error: '资产图片超过 20MB 上限' }
                     changed = true
                     continue
                   }
                   assetImageLoadState.set(item.pathValue, 'ok')
+                  clearAssetImageWatchdog(item.pathValue)
                   next[item.pathValue] = {
                     status: 'ok',
                     dataUrl: item.result.source,
@@ -17702,12 +18106,24 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                     mtimeMs: item.mtimeMs || 0,
                     mime: item.mime,
                     expiresAt: item.expiresAt,
+                    huge: item.huge === true,
+                    ...(item.huge === true ? { error: '大图（>20MB）已直接显示；可重试生成缩略图' } : {}),
                   }
                   changed = true
                 }
                 return changed ? trimImageCacheLru(next) : prev
               })
               if (epoch === assetImageEpochRef.current && !(signal && signal.aborted)) pump()
+            }).catch((error) => {
+              assetPerfBump('assetImageBatchError')
+              if (epoch !== assetImageEpochRef.current || (signal && signal.aborted)) return
+              for (const pathValue of batch) { assetImageLoadState.set(pathValue, 'error'); clearAssetImageWatchdog(pathValue) }
+              setAssetImageCache((prev) => {
+                const next = { ...prev }
+                for (const pathValue of batch) next[pathValue] = { status: 'error', error: String((error && error.message) || '图片读取失败') }
+                return trimImageCacheLru(next)
+              })
+              pump()
             })
           })
         }
@@ -17740,7 +18156,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           const batch = queue.splice(0, LEGACY_IMAGE_BATCH)
           const requests = batch.map((asset) => {
             legacyImageLoadState.set(asset.id, 'loading')
-            return api('media-read', { title: openTitle, assetId: asset.id }, signal)
+            return withMediaReadTimeout(api('media-read',  { title: openTitle, assetId: asset.id }, signal))
               .then((result) => ({ asset, result }))
               .catch((error) => ({ asset, error }))
           })
@@ -17914,7 +18330,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             if (audio) { audio.pause(); audio.src = value; audio.play().catch(() => {}) }
             return
           }
-          const result = await api('media-read', { title: openTitle, path: value })
+          const result = await withMediaReadTimeout(api('media-read',  { title: openTitle, path: value }))
           const mime = result && result.mime ? result.mime : 'audio/mpeg'
           const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
           if (!base64) throw new Error('音频读取为空')
@@ -18097,6 +18513,18 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           setVoiceBindings(nextBindingsSupported ? normalizeVoiceBindings(result.audioBindings) : {})
           if (Object.prototype.hasOwnProperty.call(result, 'backupSupported')) setBackupSupported(result.backupSupported === true)
           const cards = normalizeAssetCards(result.cards)
+          if (Array.isArray(result.assetTypes)) {
+            const normalizedTypes = applyAssetTypeRegistry(result.assetTypes)
+            setAssetTypesCatalog(normalizedTypes)
+            setAssetTypesHash(assetTypesExpectedHashOf(result.assetTypesHash != null ? result.assetTypesHash : (result.assetTypeHash != null ? result.assetTypeHash : result.hash)))
+            setAssetTypesSupported(true)
+          } else {
+            applyAssetTypeRegistry([])
+            setAssetTypesCatalog([])
+            setAssetTypesHash('')
+            setAssetTypesSupported(false)
+            setAssetTypeManagerOpen(false)
+          }
           const legacyList = normalizeLegacyAssets(result.assets)
           setAssets(result.assets || [])
           setAssetLibraryState('ready')
@@ -19102,8 +19530,8 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             api('storyboard-get', { title: openTitle, order }),
           ])
           // 回滚后本地内容 = 磁盘该版本内容：同步载入态（否则空覆盖守卫会拦截后续保存）
-          applyEpisodeLoaded(Number(order) || 1, ep.text || '')
-          applyShotsLoaded(Number(order) || 1, sb)
+          applyEpisodeLoaded(episodeNoOf(order), ep.text || '')
+          applyShotsLoaded(episodeNoOf(order), sb)
           setSaveBlock(null)
           say(`已回滚第 ${order} 集到 v${version}：${result.restored.restored.join('、')}`)
         })
@@ -19195,8 +19623,8 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         if (!openTitle) return
         setTraceNotice('追踪数据读取中…（只读）')
         const targetEpisode = traceEpisodeFilter === 'all'
-          ? (Number(episodeOrder) || 1)
-          : (Number(traceEpisodeFilter) || Number(episodeOrder) || 1)
+          ? (episodeNoOf(episodeOrder))
+          : (Number(traceEpisodeFilter) || episodeNoOf(episodeOrder))
         Promise.all([
           loadGenerate().catch(() => {}),
           loadAssets().catch(() => {}),
@@ -19641,8 +20069,8 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           const typing = Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable === true))
           if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
             if (typing || !episodes.length) return
-            const orders = episodes.map((item) => Number(item.order) || 1)
-            const current = orders.indexOf(Number(episodeOrder) || 1)
+            const orders = episodes.map((item) => episodeNoOf(item.order))
+            const current = orders.indexOf(episodeNoOf(episodeOrder))
             const next = current < 0 ? 0 : Math.max(0, Math.min(orders.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)))
             event.preventDefault()
             if (next !== current) switchEpisode(orders[next])
@@ -20021,11 +20449,21 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             return null
           }
         }
-        const isTransparentColor = (value) => !value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)' || value === 'rgba(0,0,0,0)'
-        const isOpaqueColor = (value) => Boolean(value) && !isTransparentColor(value)
+        const colorAlpha = (value) => {
+          if (!value) return 0
+          const text = String(value).trim()
+          if (text === 'transparent') return 0
+          const rgb = text.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)$/i)
+          if (rgb) return rgb[4] === undefined ? 1 : Number(rgb[4])
+          const hex = text.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i)
+          if (hex) return hex[2] === undefined ? 1 : parseInt(hex[2], 16) / 255
+          return 1
+        }
+        const isOpaqueColor = (value) => colorAlpha(value) >= 0.99
+        const needsOpaqueFix = (value) => !isOpaqueColor(value)
         try {
           if (typeof document === 'undefined' || !document || typeof document.getElementById !== 'function') return undefined
-          const panel = document.getElementById('ad-settings-dialog')
+          const panel = settingsPanelRef.current || document.getElementById('ad-settings-dialog')
           if (!panel) return undefined
           const backdrop = panel.parentElement || null
           const shell = typeof panel.closest === 'function' ? panel.closest('.ad-shell') : null
@@ -20041,16 +20479,19 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           const adoptedColor = isOpaqueColor(shellColor) ? 'shell:' + shellColor : 'canvas:CanvasText'
           // 诊断属性：记录实测色值与实际采用值（仅色值语义，无敏感信息），供 GUI/DevTools 核对根因与自愈是否生效
           try {
-            panel.setAttribute('data-ad-overlay-bg', 'panel=' + (panelBg || 'unknown') + ';backdrop=' + (backdropBg || 'unknown') + ';shell=' + (shellBg || 'unknown') + ';adopted=' + (isTransparentColor(panelBg) ? adoptedBg : 'native:' + panelBg))
+            panel.setAttribute('data-ad-overlay-bg', 'panel=' + (panelBg || 'unknown') + ';backdrop=' + (backdropBg || 'unknown') + ';shell=' + (shellBg || 'unknown') + ';adopted=' + (needsOpaqueFix(panelBg) ? adoptedBg : 'native:' + panelBg))
           } catch {
             /* setAttribute 不可用时忽略 */
           }
-          if (isTransparentColor(panelBg) && panel.style) {
-            panel.style.background = isOpaqueColor(shellBg) ? shellBg : 'Canvas'
+          if (needsOpaqueFix(panelBg) && panel.style) {
+            const bg = isOpaqueColor(shellBg) ? shellBg : 'Canvas'
+            try { panel.style.setProperty('background', bg, 'important') } catch { panel.style.background = bg }
+            try { panel.style.setProperty('background-color', bg, 'important') } catch { /* 忽略 */ }
+            try { panel.style.setProperty('backdrop-filter', 'none', 'important') } catch { /* 忽略 */ }
             panel.style.color = isOpaqueColor(shellColor) ? shellColor : 'CanvasText'
           }
-          if (backdrop && isTransparentColor(backdropBg) && backdrop.style) {
-            backdrop.style.background = 'rgba(0,0,0,.4)'
+          if (backdrop && needsOpaqueFix(backdropBg) && backdrop.style) {
+            try { backdrop.style.setProperty('background', 'rgba(0,0,0,.4)', 'important') } catch { backdrop.style.background = 'rgba(0,0,0,.4)' }
           }
         } catch {
           /* 自愈失败不抛错、不影响交互 */
@@ -20444,8 +20885,15 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
 
 
       /* ------------------- v0.16.40（P0 / S1）：渲染辅助（集下拉 / 场次·段树） ------------------- */
-      const revampEpisodeNo = Number(episodeOrder) || 1
-      const revampEpisodeTitle = typeof episodeTitleCache[revampEpisodeNo] === 'string' ? episodeTitleCache[revampEpisodeNo] : ''
+      const revampEpisodeNo = episodeNoOf(episodeOrder)
+      const episodeTitleOfOrder = (order) => {
+        const orderNo = episodeNoOf(order)
+        const item = (Array.isArray(episodes) ? episodes : []).find((entry) => episodeNoOf(entry && entry.order) === orderNo)
+        const hostTitle = item && typeof item.title === 'string' ? item.title.replace(/^第\s*\d{1,4}\s*集\s*/, '').trim() : ''
+        if (hostTitle) return hostTitle
+        return typeof episodeTitleCache[orderNo] === 'string' ? episodeTitleCache[orderNo] : ''
+      }
+      const revampEpisodeTitle = episodeTitleOfOrder(revampEpisodeNo)
       const revampParsed = (() => { try { return parseEpisodeBlocks(episodeText) } catch { return { title: '', episodeNo: 0, scenes: [] } } })()
       const renderRevampTree = (scope) => {
         return renderSegmentList()
@@ -20469,7 +20917,8 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         episodeDropdownOpen
           ? h('div', { id: 'ad-rev-ep-list', className: 'ad-rev-ep-list', role: 'listbox', 'aria-label': '选择集数', onClick: (event) => { if (event && event.stopPropagation) event.stopPropagation() } },
             (episodes.length ? episodes : [{ order: revampEpisodeNo }]).map((item) => {
-              const orderNo = Number(item.order) || 1
+              const orderNo = episodeNoOf(item.order)
+              const rowTitle = episodeTitleOfOrder(orderNo)
               return h('button', {
                 key: 'rev-ep-' + orderNo,
                 type: 'button',
@@ -20477,7 +20926,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                 className: 'ad-rev-ep-row',
                 'aria-selected': orderNo === revampEpisodeNo,
                 onClick: () => { setEpisodeDropdownOpen(false); switchEpisode(orderNo) },
-              }, '第' + String(orderNo).padStart(3, '0') + '集')
+              }, '第' + String(orderNo).padStart(3, '0') + '集' + (rowTitle ? '《' + rowTitle + '》' : ''))
             }),
             h('div', { className: 'ad-rev-ep-foot' },
               h('button', {
@@ -20603,7 +21052,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         assetChipReqRef.current = reqId
         setAssetChipDialog((prev) => (prev && prev.mode === 'image' ? { ...prev, reqId, stateId: String(stateId || ''), stateName: String(stateName || ''), loading: true, imageSrc: '', path: rel, error: '' } : prev))
         try {
-          const read = await api('media-read', { title: openTitle, path: rel })
+          const read = await withMediaReadTimeout(api('media-read',  { title: openTitle, path: rel }))
           if (Number(assetChipReqRef.current) !== reqId) return
           const value = read || {}
           const imageSrc = value.dataUrl || (value.base64 ? ('data:' + String(value.mime || 'image/png') + ';base64,' + value.base64) : '')
@@ -20989,7 +21438,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             preview = analysisRead.preview
             analysisSource = 'analysis'
           } else {
-            const result = await callAssetExtract('preview', { episodes: [Number(episodeOrder) || 1] })
+            const result = await callAssetExtract('preview', { episodes: [episodeNoOf(episodeOrder)] })
             preview = normalizeExtractPreview(result)
             if (preview && typeof preview === 'object') preview.analysisSource = 'fallback'
           }
@@ -21141,7 +21590,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         if (p16DirectRef.current && p16DirectRef.current.sending) return
         const shortSession = String(rc.sessionId || '').slice(0, 8)
         const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
-          ? window.confirm('向项目会话发送资产分析指令？目标会话：' + (rc.title || shortSession) + '（#' + shortSession + '…）；项目《' + openTitle + '》第 ' + (Number(episodeOrder) || 1) + ' 集；只读分析本集，不建卡/写提示词/生成媒体；分析师会用 drama-asset-analysis 写分析侧车 构想/导演剖析/第' + String(Number(episodeOrder) || 1).padStart(3, '0') + '集.assets.json；消耗 1 次模型调用；是否继续？')
+          ? window.confirm('向项目会话发送资产分析指令？目标会话：' + (rc.title || shortSession) + '（#' + shortSession + '…）；项目《' + openTitle + '》第 ' + (episodeNoOf(episodeOrder)) + ' 集；只读分析本集，不建卡/写提示词/生成媒体；分析师会用 drama-asset-analysis 写分析侧车 构想/导演剖析/第' + String(episodeNoOf(episodeOrder)).padStart(3, '0') + '集.assets.json；消耗 1 次模型调用；是否继续？')
           : true
         if (!confirmed) return
         setAssetSyncPhase('sending')
@@ -21230,7 +21679,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           } else {
             let fallbackPreview = null
             try {
-              const extracted = await callAssetExtract('preview', { episodes: [Number(episodeOrder) || 1] })
+              const extracted = await callAssetExtract('preview', { episodes: [episodeNoOf(episodeOrder)] })
               fallbackPreview = normalizeExtractPreview(extracted)
               if (fallbackPreview && typeof fallbackPreview === 'object') fallbackPreview.analysisSource = 'fallback'
             } catch (error) { fallbackPreview = null }
@@ -22878,7 +23327,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             : emptyState({ key: 'outline-no-results', title: '没有匹配的集', description: '当前关键词：' + String(outlineQuery || '').trim() + ' · 共 ' + rows.length + ' 集', next: '换个关键词，或清除搜索查看全部', actions: [{ label: '清除搜索', onClick: () => { setOutlineQuery(''); announceOutline('已清除搜索') } }] })
           const outlineTableRows = outlineFiltered.map((item) => {
             const rowOrder = outlineRowOrder(item.row, item.index)
-            const orderCell = h('td', null, h('input', { className: 'ad-input', type: 'number', min: 1, 'data-outline-order': item.index, 'aria-label': '第 ' + (item.index + 1) + ' 行 集数', value: item.row.order || 0, onChange: (event) => setRow(item.index, 'order', Number(event.target.value) || 0) }))
+            const orderCell = h('td', null, h('input', { className: 'ad-input', type: 'number', min: 0, 'data-outline-order': item.index, 'aria-label': '第 ' + (item.index + 1) + ' 行 集数', value: item.row.order || 0, onChange: (event) => setRow(item.index, 'order', Number(event.target.value) || 0) }))
             const titleCell = h('td', null, h('input', { className: 'ad-input', 'aria-label': '第 ' + (item.index + 1) + ' 行 标题', value: item.row.title || '', onChange: (event) => setRow(item.index, 'title', event.target.value) }))
             const storyCells = ['logline', 'hook', 'twist', 'cliffhanger'].map((key) => h('td', { key }, h('input', { className: 'ad-input', 'aria-label': '第 ' + (item.index + 1) + ' 行 ' + key, value: item.row[key] || '', onChange: (event) => setRow(item.index, key, event.target.value) })))
             const durationCell = h('td', null, h('input', { className: 'ad-input', type: 'number', min: 0, value: item.row.estDurationSec || 0, 'aria-label': '第 ' + (item.index + 1) + ' 行 时长秒数', onChange: (event) => setRow(item.index, 'estDurationSec', Math.max(0, Number(event.target.value) || 0)) }))
@@ -23019,7 +23468,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             )
           } else {
           const scenes = parseEpisodeScenes(episodeText)
-          const episodeIsLoaded = loadedEpisodeOrder === (Number(episodeOrder) || 1)
+          const episodeIsLoaded = loadedEpisodeOrder === (episodeNoOf(episodeOrder))
           body.push(
             h('div', { key: 'ep' },
               h('div', { className: 'ad-row', style: { marginBottom: 10, flexWrap: 'wrap' } },
@@ -23316,7 +23765,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                 else if (cached && cached.status === 'error') throw new Error('音频读取失败')
                 else {
                   setAssetImageCache((prev) => trimImageCacheLru({ ...prev, [segment.value]: { status: 'loading' } }))
-                  const result = await api('media-read', { title: openTitle, path: segment.value })
+                  const result = await withMediaReadTimeout(api('media-read',  { title: openTitle, path: segment.value }))
                   if (epoch !== voicePlayEpoch) return
                   const mime = result && typeof result.mime === 'string' && result.mime ? result.mime : 'audio/mpeg'
                   const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
@@ -23363,10 +23812,34 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             const typeKey = String(card.type || '').toUpperCase()
             typeCounts.set(typeKey, (typeCounts.get(typeKey) || 0) + 1)
           }
-          const typeChips = assetTypeChipsOf(typeCounts)
+          const allTypeChips = assetTypeChipsOf(typeCounts, assetTypesCatalog)
+          const foldedChips = allTypeChips.length > 8 && !assetTypeMoreOpen
+          const selectedHiddenChip = foldedChips ? allTypeChips.slice(8).find((item) => item[0] === assetTypeFilter) : null
+          const typeChips = foldedChips ? allTypeChips.slice(0, 8).concat(selectedHiddenChip ? [selectedHiddenChip] : []) : allTypeChips
+          const hiddenTypeCount = foldedChips ? Math.max(0, allTypeChips.length - 8 - (selectedHiddenChip ? 1 : 0)) : 0
+          const selectedTypeMeta = assetTypeMetaOf(assetTypeFilter)
+          const customEmptyType = selectedTypeMeta && selectedTypeMeta.builtin !== true ? selectedTypeMeta : null
           const selectedCard = assetCards.find((card) => card.id === assetSelectedId) || null
           const markBroken = (src) => setAssetBrokenImages((prev) => (prev[src] ? prev : { ...prev, [src]: true }))
           const assetPlaceholder = (text, className, attrs) => h('span', Object.assign({ className: className || 'ad-asset-placeholder' }, attrs || {}), text)
+          const assetImageRetryMetaOf = (cached) => {
+            const error = cached && cached.error ? String(cached.error) : ''
+            const timeout = /超时/.test(error)
+            return {
+              state: timeout ? 'timeout' : 'error',
+              ariaLabel: timeout ? '图片加载超时，请点击重试' : '图片加载失败，点击重试',
+              text: timeout ? '图片加载超时，请点击重试' : '图片加载失败（点击重试）',
+            }
+          }
+          const retryAssetImage = (event, pathValue) => {
+            if (event && event.preventDefault) event.preventDefault()
+            if (event && event.stopPropagation) event.stopPropagation()
+            clearAssetImageWatchdog(pathValue)
+            assetImageLoadState.delete(pathValue)
+            setAssetImageCache((prev) => { if (!prev[pathValue]) return prev; const next = { ...prev }; delete next[pathValue]; return next })
+            setAssetBrokenImages((prev) => { if (!prev[pathValue]) return prev; const next = { ...prev }; delete next[pathValue]; return next })
+            ensureAssetImages([pathValue])
+          }
           const assetImageNode = (raw, options) => {
             const opts = options || {}
             const src = assetImageSourceOf(raw)
@@ -23382,9 +23855,9 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             }
             if (src.kind === 'relative') {
               const cached = assetImageCache[src.value]
-              if (cached && cached.status === 'ok') return h('img', { className: opts.className || '', src: cached.dataUrl, alt: opts.alt || '素材图片', loading: 'lazy', onError: () => { markBroken(src.value); if (cached.stream) ensureAssetImageFallback(src.value) } })
-              if (cached && cached.status === 'error') return assetPlaceholder('图片读取失败', opts.placeholderClass)
-              return assetPlaceholder('加载中…', opts.placeholderClass, { 'data-lazy-asset-src': src.value })
+              if (cached && cached.status === 'ok') return h('img', { className: opts.className || '', src: cached.dataUrl, alt: opts.alt || '素材图片', title: cached.huge ? '大图（>20MB）：已直接显示原图/stream' : undefined, 'data-asset-image-large': cached.huge ? 'true' : undefined, loading: 'lazy', onError: () => { markBroken(src.value); if (cached.stream) ensureAssetImageFallback(src.value) } })
+              if (cached && cached.status === 'error') { const retryMeta = assetImageRetryMetaOf(cached); return h('span', Object.assign({ className: opts.placeholderClass || 'ad-asset-placeholder', 'data-asset-image-retry': src.value, 'data-asset-image-retry-state': retryMeta.state, 'data-lazy-retry': 'true', role: 'button', tabIndex: 0, 'aria-label': retryMeta.ariaLabel, title: retryMeta.ariaLabel, onClick: (event) => retryAssetImage(event, src.value), onKeyDown: (event) => { if (event && (event.key === 'Enter' || event.key === ' ')) retryAssetImage(event, src.value) }, style: { cursor: 'pointer' } }, {}), retryMeta.text) }
+              return h('span', { className: opts.placeholderClass || 'ad-asset-placeholder', 'data-lazy-asset-src': src.value, 'data-asset-image-retry': src.value, 'data-asset-image-retry-state': 'loading', 'data-lazy-retry': 'true', role: 'button', tabIndex: 0, 'aria-label': '图片加载中，点击重试', title: '图片加载中，点击重试', onClick: (event) => retryAssetImage(event, src.value), onKeyDown: (event) => { if (event && (event.key === 'Enter' || event.key === ' ')) retryAssetImage(event, src.value) }, style: { cursor: 'pointer' } }, '加载中…（点击重试）')
             }
             if (src.kind === 'absolute') return assetPlaceholder('本地路径不可预览', opts.placeholderClass)
             return assetPlaceholder('无图', opts.placeholderClass)
@@ -23439,8 +23912,8 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             if (src.kind === 'relative') {
               const cached = assetImageCache[src.value]
               if (cached && cached.status === 'ok') return h('span', { className: 'ad-asset-thumb' }, h('img', { src: cached.thumbUrl || cached.dataUrl, alt: `${card.name} 缩略图`, loading: 'lazy', onError: () => { if (cached.stream && !cached.thumbUrl) { markBroken(src.value); ensureAssetImageFallback(src.value) } } }))
-              if (cached && cached.status === 'error') return h('span', { className: 'ad-asset-thumb' }, h('span', { className: 'ad-asset-placeholder' }, '图片读取失败'))
-              return h('span', { className: 'ad-asset-thumb' }, h('span', { className: 'ad-asset-placeholder', 'data-lazy-asset-src': src.value }, '加载中…'))
+              if (cached && cached.status === 'error') { const retryMeta = assetImageRetryMetaOf(cached); return h('span', { className: 'ad-asset-thumb' }, h('span', { className: 'ad-asset-placeholder', 'data-asset-image-retry': src.value, 'data-asset-image-retry-state': retryMeta.state, 'data-lazy-retry': 'true', role: 'button', tabIndex: 0, 'aria-label': retryMeta.ariaLabel, title: retryMeta.ariaLabel, onClick: (event) => retryAssetImage(event, src.value), onKeyDown: (event) => { if (event && (event.key === 'Enter' || event.key === ' ')) retryAssetImage(event, src.value) }, style: { cursor: 'pointer' } }, retryMeta.text)) }
+              return h('span', { className: 'ad-asset-thumb' }, h('span', { className: 'ad-asset-placeholder', 'data-lazy-asset-src': src.value, 'data-asset-image-retry': src.value, 'data-asset-image-retry-state': 'loading', 'data-lazy-retry': 'true', role: 'button', tabIndex: 0, 'aria-label': '图片加载中，点击重试', title: '图片加载中，点击重试', onClick: (event) => retryAssetImage(event, src.value), onKeyDown: (event) => { if (event && (event.key === 'Enter' || event.key === ' ')) retryAssetImage(event, src.value) }, style: { cursor: 'pointer' } }, '加载中…（点击重试）'))
             }
             const fallbackText = src.kind === 'absolute' ? '本地路径不可预览' : src.kind === 'invalid' ? '图片地址无效' : '无图'
             return h('span', { className: 'ad-asset-thumb' }, h('span', { className: 'ad-asset-placeholder' }, `${assetTypeLabelOf(card.type)} · ${fallbackText}`))
@@ -23479,7 +23952,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                 h('span', { className: 'ad-asset-card-meta' },
                   h('span', { className: 'ad-asset-card-id' }, card.id),
                   h('span', { className: 'ad-asset-card-name' }, card.name)),
-                h('span', { className: 'ad-asset-badge', 'data-asset-type-dir': typeDir }, assetTypeDisplayLabelOf(card) + ' · ' + assetTypeLabelOf(card.type))),
+                h('span', { className: 'ad-asset-badge', 'data-asset-type-dir': typeDir, title: assetTypeMetaOf(card.type) && assetTypeMetaOf(card.type).builtin !== true ? ('类型：' + assetTypeMetaOf(card.type).label) : undefined }, assetTypeMetaOf(card.type) && assetTypeMetaOf(card.type).builtin !== true ? assetTypeMetaOf(card.type).dirLabel : (assetTypeDisplayLabelOf(card) + ' · ' + assetTypeLabelOf(card.type)))),
               (!assetHasImageOf(card) && assetLibraryV2
                 ? h('button', {
                     type: 'button',
@@ -23978,7 +24451,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
               canvasBindSuccess ? h('div', { className: 'ad-ok', role: 'status', style: { width: '100%' }, 'data-canvas-bind-success': 'true' }, canvasBindSuccess) : null,
               // RC-35：类型目录展示（host 返回路径；client 不拼目录；旧 flat 数据回退）
               h('div', { className: 'ad-hint-next', 'data-asset-type-group': assetTypeDirLabelOf(card), 'data-asset-path-dir': (() => { const first = card && card.media && Array.isArray(card.media.images) ? card.media.images[0] : ''; const dir = first ? assetPathDirOf(first) : ''; return dir || ('素材/短剧资产/' + assetTypeDirLabelOf(card)) })() },
-                '类型目录：' + assetTypeDisplayLabelOf(card) + '（落盘目录：素材/短剧资产/' + assetTypeDirLabelOf(card) + '）' + (card && card.media && Array.isArray(card.media.images) && card.media.images[0] ? (' · 当前：' + (assetPathDirOf(card.media.images[0]) || '素材/短剧资产')) : ' · 尚未落盘图片')),
+                '类型目录：' + (assetTypeMetaOf(card.type) && assetTypeMetaOf(card.type).builtin !== true ? assetTypeDirLabelOf(card) : assetTypeDisplayLabelOf(card)) + '（落盘目录：素材/短剧资产/' + assetTypeDirLabelOf(card) + '）' + (card && card.media && Array.isArray(card.media.images) && card.media.images[0] ? (' · 当前：' + (assetPathDirOf(card.media.images[0]) || '素材/短剧资产')) : ' · 尚未落盘图片') + (assetTypeMetaOf(card.type) && assetTypeMetaOf(card.type).builtin !== true ? '（首次上传/生成时创建）' : '')),
               !stateIsDefault && !hasPrompt
                 ? h('div', { className: 'ad-rev-hint', 'data-asset-gen-empty-prompt': 'true' }, '当前状态暂无提示词；不会静默继承默认状态。',
                     defaultPromptCount ? h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-gen-use-default': 'true', disabled: busy || locked, onClick: () => { if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('本次生成沿用默认状态「' + String((defaultState && defaultState.name) || '默认') + '」的提示词？\n仅本次使用，不复制、不保存到当前状态。')) return; sendAssetImageRequest(card, state, true).catch(() => {}) } }, '沿用默认提示词（仅本次）') : null)
@@ -24002,7 +24475,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                       h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-gen-guide-cta': 'settings', onClick: () => setSettingsOverlay(true) }, '去设置画布工具'),
                       !assetCanvasBound ? h('button', { type: 'button', className: 'ad-btn ad-sm ad-primary', 'data-asset-gen-guide-cta': 'bind', onClick: () => openCanvasBindModal('asset') }, '去绑定画布') : null))
                 : null,
-              state ? h('div', { className: 'ad-rev-hint', 'data-asset-gen-state': 'true' }, '生成到：' + state.name + '（当前状态）；生成/上传归属该状态，完成后自动加入该状态画廊。') : null,
+              state ? h('div', { className: 'ad-rev-hint', 'data-asset-gen-state': 'true' }, '生成到：' + state.name + '（当前状态）；生成/上传归属该状态，完成后自动加入该状态画廊；单状态最多 99 张。') : null,
               !assetGenerateSupported ? h('div', { className: 'ad-rev-hint', 'data-asset-gen-unsupported': 'true' }, '当前宿主不支持直连生成：可用「复制提示词」交给项目会话的 Agent 处理。') : null,
               assetImageError ? h('div', { className: 'ad-err', role: 'alert', style: { width: '100%' } }, assetImageError) : null)
           }
@@ -24289,6 +24762,11 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             if (!card || !file || !assetMediaWriteSupported || assetUploadBusyId) return
             if (card.review && card.review.status === 'final') { setAssetVersionError('卡片已锁定：请先重打开'); return }
             if (!/^image\//i.test(String(file.type || ''))) { setAssetVersionError('仅支持图片文件（png/jpg/webp）'); return }
+            const uploadSizeError = assetImageUploadSizeError(file && file.size)
+            if (uploadSizeError) { setAssetVersionError(uploadSizeError); return }
+            const uploadState = stateId ? assetStateListOf(card).find((item) => String(item.id) === String(stateId)) : null
+            const uploadCount = uploadState ? (Array.isArray(uploadState.images) ? uploadState.images.length : 0) : (Array.isArray(card.media && card.media.images) ? card.media.images.length : 0)
+            if (uploadCount >= ASSET_IMAGE_MAX_COUNT) { setAssetVersionError('该状态最多 99 张图片，第 100 张未上传'); return }
             setAssetUploadBusyId(String(card.id || ''))
             setAssetVersionNotice('')
             setAssetVersionError('')
@@ -24663,11 +25141,11 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             return h('div', { className: 'ad-asset-detail', 'aria-label': `资产详情 ${card.id}`, 'data-asset-detail-stage': 'ready', 'data-asset-detail-mode': assetDetailLoadMode, 'data-asset-detail-cache': assetDetailLoadMode === 'switch' ? 'card-cache' : 'first', 'data-asset-detail-open-ms': String(assetDetailOpenMs || 0), 'data-asset-detail-skeleton-ms': String(assetDetailSkeletonMs || 0) },
               h('div', { className: 'ad-asset-detail-head' },
                 h('strong', null, `${card.id} ${card.name}`),
-                h('span', { className: 'ad-asset-badge' }, assetTypeLabelOf(card.type)),
+                (() => { const meta = assetTypeMetaOf(card.type); return h('span', { className: 'ad-asset-badge', 'data-asset-detail-type-badge': 'true', title: meta && meta.builtin !== true ? ('类型：' + meta.label) : undefined }, meta && meta.builtin !== true ? meta.dirLabel : assetTypeLabelOf(card.type)) })(),
                 h('span', { className: 'ad-asset-badge', 'data-asset-lock-state': locked ? 'locked' : 'unlocked' }, locked ? '已锁定' : (card.status === 'draft' ? '草稿' : (card.status || '—'))),
                 h('span', { className: 'ad-asset-badge' }, 'v' + (card.version || 1)),
                 h('div', { style: { flex: 1 } }),
-                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-upload': 'true', disabled: uploadBusy || locked || !assetMediaWriteSupported, title: locked ? '卡片已锁定：请先重打开' : (isCharacter ? '上传图片并自动设为当前状态选定稿' : '上传图片并自动设为选定稿'), onClick: () => { if (assetUploadInputRef.current && typeof assetUploadInputRef.current.click === 'function') assetUploadInputRef.current.click() } }, uploadBusy ? '上传中…' : '上传资产'),
+                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-upload': 'true', disabled: uploadBusy || locked || !assetMediaWriteSupported, title: locked ? '卡片已锁定：请先重打开' : ((isCharacter ? '上传图片并自动设为当前状态选定稿' : '上传图片并自动设为选定稿') + '（≤20MB，单状态最多 99 张）'), onClick: () => { if (assetUploadInputRef.current && typeof assetUploadInputRef.current.click === 'function') assetUploadInputRef.current.click() } }, uploadBusy ? '上传中…' : '上传资产'),
                 h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', style: { display: 'none' }, ref: assetUploadInputRef, 'data-asset-upload-file': 'true', onChange: (event) => { const file = event && event.target && event.target.files && event.target.files[0] ? event.target.files[0] : null; if (event && event.target) event.target.value = ''; if (file) onAssetUploadSelected(card, file, isCharacter ? activeState.id : '').catch(() => {}) } }),
                 h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-detail-refresh': 'true', title: '刷新资产卡（读取 host 最新 media/评估状态）', onClick: () => { loadAssets().catch(() => {}) } }, '刷新')),
               isCharacter
@@ -24792,7 +25270,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                               const first = firstIndex >= 0 ? assetStateDeleteRefs[firstIndex] : null
                               const rest = assetStateDeleteRefs.filter((ref, index) => index !== firstIndex)
                               return [
-                                first ? h('button', { key: 'state-ref-goto', type: 'button', className: 'ad-btn ad-sm', 'data-asset-state-delete-goto': String(firstIndex), onClick: () => { const ep = Number(first.episode) || Number(episodeOrder) || 1; if (ep !== Number(episodeOrder)) setEpisodeOrder(ep); switchTab('storyboard'); setWbShotIndex(Math.max(0, Number(first.shotIndex) || 0)); setAssetStateDeleteTarget(null); setAssetStateDeleteError(''); setAssetStateDeleteRefs([]) } }, '去处理 ' + labelOfRef(first)) : null,
+                                first ? h('button', { key: 'state-ref-goto', type: 'button', className: 'ad-btn ad-sm', 'data-asset-state-delete-goto': String(firstIndex), onClick: () => { const ep = Number(first.episode) || episodeNoOf(episodeOrder); if (ep !== Number(episodeOrder)) setEpisodeOrder(ep); switchTab('storyboard'); setWbShotIndex(Math.max(0, Number(first.shotIndex) || 0)); setAssetStateDeleteTarget(null); setAssetStateDeleteError(''); setAssetStateDeleteRefs([]) } }, '去处理 ' + labelOfRef(first)) : null,
                                 rest.length ? h('span', { key: 'state-ref-more', className: 'ad-sub', 'data-asset-state-delete-refs-more': 'true' }, '其余引用：' + rest.map((ref) => labelOfRef(ref)).join('；')) : null,
                                 h('button', { key: 'state-ref-copy', type: 'button', className: 'ad-btn ad-sm', 'data-asset-state-delete-copy': 'true', onClick: () => { const text = assetStateDeleteRefs.map((ref) => labelOfRef(ref)).join('；'); try { if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(text) } catch (error) { /* 忽略 */ } setAssetStateDeleteError('已复制引用列表（' + assetStateDeleteRefs.length + ' 处）；请改绑后再删除。') } }, '复制引用列表'),
                               ]
@@ -24813,7 +25291,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                         })(),
                         selectedPath === currentImage ? assetSelectedCheckNode() : null),
                       h('button', { type: 'button', className: 'ad-btn ad-sm ad-asset-gallery-nav', 'data-asset-gallery-next': 'true', 'aria-label': '下一张资产图', disabled: versions.length < 2, onClick: () => setAssetImageIndex((currentIndex + 1) % versions.length) }, '›')),
-                    h('div', { className: 'ad-asset-detail-thumbs', role: 'group', 'aria-label': '资产图版本' },
+                    h('div', { className: 'ad-asset-detail-thumbs', role: 'group', 'aria-label': '资产图版本（最多 99 张，可横向滚动）' },
                       versions.map((raw, index) => h('div', {
                         key: index,
                         className: 'ad-asset-gallery-thumb-item',
@@ -25045,7 +25523,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             setSyncOpen(true)
             if (!rows.length) return
             setSyncLoading(true)
-            Promise.all(rows.map((asset) => api('media-read', { title: openTitle, assetId: asset.id }).then((result) => {
+            Promise.all(rows.map((asset) => withMediaReadTimeout(api('media-read',  { title: openTitle, assetId: asset.id })).then((result) => {
               const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
               const mime = result && typeof result.mime === 'string' && /^[a-z]+\/[a-z0-9.+-]+$/i.test(result.mime) ? result.mime : 'image/png'
               return { id: asset.id, ok: Boolean(base64), dataUrl: base64 ? 'data:' + mime + ';base64,' + base64 : '' }
@@ -25149,11 +25627,11 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             const fieldError = visualValidateReferenceFields(styleReferenceFilms, styleDirectorStyles)
             if (fieldError) { setAnalysisError(fieldError); return }
             const requestedAt = new Date().toISOString()
-            const text = visualAnalysisInstruction({ projectTitle: openTitle, episode: Number(episodeOrder) || 1, refs: visualAnalysisRefsOf(styleReferences, assets), films: styleReferenceFilms, directors: styleDirectorStyles })
+            const text = visualAnalysisInstruction({ projectTitle: openTitle, episode: episodeNoOf(episodeOrder), refs: visualAnalysisRefsOf(styleReferences, assets), films: styleReferenceFilms, directors: styleDirectorStyles })
             const rc = rc22ResolveDelivery(P16_DIRECT_BRIDGE.services, p16NormPath(projectRoot), openTitle, settings, rc22SessionOverride)
             if (!rc.ok) { copyPlainText(text, '直连不可用，已复制风格分析指令'); setAnalysisError('直连不可用：' + rc.reason + '；已复制分析指令可手动发送'); return }
             const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
-              ? window.confirm('发送风格分析？项目《' + openTitle + '》第 ' + (Number(episodeOrder) || 1) + ' 集；参考图 ' + styleReferences.length + ' 张、影片 ' + styleReferenceFilms.length + ' 条、导演 ' + styleDirectorStyles.length + ' 条；将读取图片并发送当前模型提供方；将消耗 1 次模型调用；结果仅建议、不自动保存。')
+              ? window.confirm('发送风格分析？项目《' + openTitle + '》第 ' + (episodeNoOf(episodeOrder)) + ' 集；参考图 ' + styleReferences.length + ' 张、影片 ' + styleReferenceFilms.length + ' 条、导演 ' + styleDirectorStyles.length + ' 条；将读取图片并发送当前模型提供方；将消耗 1 次模型调用；结果仅建议、不自动保存。')
               : true
             if (!confirmed) return
             if (p16DirectRef.current && p16DirectRef.current.sending) return
@@ -25207,7 +25685,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
               }
               const normalized = visualAnalysisNormalize(parsed)
               if (!normalized.ok) throw new Error('结果格式不完整（' + normalized.error + '），无法应用；请重新分析')
-              const stale = visualAnalysisStale(normalized.data, { episode: Number(episodeOrder) || 1, styleRevision: currentStyleDirection.revision, styleHash: currentStyleDirection.hash, refsHash: visualRefsHashOf(styleReferences), requestedAt: analysisRequestedAt })
+              const stale = visualAnalysisStale(normalized.data, { episode: episodeNoOf(episodeOrder), styleRevision: currentStyleDirection.revision, styleHash: currentStyleDirection.hash, refsHash: visualRefsHashOf(styleReferences), requestedAt: analysisRequestedAt })
               setAnalysisResult(normalized.data)
               setAnalysisFailure(null)
               setAnalysisResultLast(false)
@@ -25781,7 +26259,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
             ? true
             : versionAtLeast((status && status.version) || '', ASSET_CATEGORY_KIND_MIN_HOST_VERSION)
           const legacyCategoryScopedList = legacyCategoryKind ? legacyAssetList.filter((asset) => asset.kind === legacyCategoryKind) : []
-          const legacyCategoryVisible = legacyCategoryEnabled && Boolean(legacyCategoryKind) && legacyCategoryKindMinHostOk && legacyCategoryScopedList.length > 0
+          const legacyCategoryVisible = legacyCategoryEnabled && Boolean(legacyCategoryKind) && legacyCategoryKindMinHostOk && (legacyCategoryScopedList.length > 0 || (legacyCategoryKind === 'image' && assetCustomCategoryLabels().length > 0))
           const legacyCategoryList = legacyCategoryKind ? assetCategoriesOfKind(legacyCategoryKind) : []
           const legacyCategoryMediaMap = legacyCategoryEnabled ? buildCardMediaCategoryMap(assetCards, projectRoot) : new Map()
           const legacyCategoryInfoById = new Map()
@@ -25799,9 +26277,10 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
               else legacyCategoryUnclassifiedCount += 1
             }
           }
+          const legacyCustomCategoryLabels = assetCustomCategoryLabels()
           const legacyCategoryChipOrder = legacyCategoryVisible
             ? [
-                ...legacyCategoryList.filter((category) => (legacyCategoryCounts.get(category) || 0) > 0),
+                ...legacyCategoryList.filter((category) => (legacyCategoryCounts.get(category) || 0) > 0 || legacyCustomCategoryLabels.includes(category)),
                 ...(legacyCategoryUnclassifiedCount > 0 ? [ASSET_CATEGORY_UNCLASSIFIED] : []),
               ]
             : []
@@ -26058,7 +26537,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                   assetCategorySupported === true && status && versionAtLeast(status.version, ASSET_CATEGORY_REG_MIN_HOST_VERSION)
                     ? h('div', { className: 'ad-row', role: 'group', 'aria-label': '登记分类', style: { flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' } },
                         h('span', { className: 'ad-sub' }, '登记分类'),
-                        [''].concat(ASSET_CATEGORY_ORDER).map((category) => h('button', {
+                        [''].concat(assetCategoryOptionsOfKind('image')).map((category) => h('button', {
                           key: category || 'auto',
                           type: 'button',
                           className: 'ad-asset-chip',
@@ -26209,7 +26688,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                 assetCategorySupported === true && status && versionAtLeast(status.version, ASSET_CATEGORY_REG_MIN_HOST_VERSION)
                   ? h('div', { className: 'ad-row', role: 'group', 'aria-label': '批量登记分类', style: { flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' } },
                       h('span', { className: 'ad-sub' }, '批量登记分类'),
-                      [''].concat(ASSET_CATEGORY_ORDER).map((category) => h('button', {
+                      [''].concat(assetCategoryOptionsOfKind('image')).map((category) => h('button', {
                         key: category || 'auto',
                         type: 'button',
                         className: 'ad-asset-chip',
@@ -26747,6 +27226,144 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                 crossImportHistoryNode)
             : null
 
+          const assetTypePrefixCandidate = assetTypePrefixCandidateOf(assetTypesCatalog)
+          const assetTypeFormDir = assetTypeFormLabel.trim() ? assetTypeFormLabel.trim() + '卡' : ''
+          const assetTypeCustomList = assetTypesCatalog.filter((item) => item.builtin !== true)
+          const assetTypeBuiltinList = assetTypesCatalog.filter((item) => item.builtin === true)
+          const assetTypeCardCountOf = (prefix) => assetCards.filter((card) => String(card.type || '').toUpperCase() === String(prefix || '').toUpperCase()).length
+          const flashAssetTypeNotice = (text) => { setAssetTypeManagerNotice(String(text || '')); setTimeout(() => { try { setAssetTypeManagerNotice('') } catch (error) { /* 忽略 */ } }, 3000) }
+          const assetTypeSave = async (action, payload, successText) => {
+            if (assetTypeManagerBusy) return false
+            const expectedHash = assetTypesExpectedHashOf(assetTypesHash)
+            setAssetTypeManagerBusy(true)
+            setAssetTypeFormError('')
+            setAssetTypeConflict(false)
+            try {
+              const result = await api('asset-type-save', { title: openTitle, action, expectedHash, ...payload })
+              if (Array.isArray(result && result.assetTypes)) {
+                setAssetTypesCatalog(applyAssetTypeRegistry(result.assetTypes))
+                const nextHash = result.hash != null ? result.hash : (result.assetTypesHash != null ? result.assetTypesHash : result.assetTypeHash)
+                if (typeof nextHash === 'string') setAssetTypesHash(nextHash)
+                else await loadAssets({ keepView: true })
+              } else {
+                await loadAssets({ keepView: true })
+              }
+              flashAssetTypeNotice(successText)
+              return true
+            } catch (error) {
+              const message = String((error && error.message) || (error && error.code) || '未知错误')
+              if ((error && (error.code === 'conflict' || error.code === 'expected-hash')) || /409|conflict|expectedHash|已被.*修改|冲突/i.test(message)) {
+                setAssetTypeConflict(true)
+                setAssetTypeFormError('类型注册表已被其他窗口或 Agent 修改，请刷新后重试')
+              } else {
+                setAssetTypeFormError('操作失败：' + message)
+              }
+              return false
+            } finally {
+              setAssetTypeManagerBusy(false)
+            }
+          }
+          const createAssetType = async () => {
+            const draft = assetTypeManagerValidateDraft({ label: assetTypeFormLabel, prefix: assetTypeFormPrefix || assetTypePrefixCandidate }, assetTypesCatalog)
+            if (draft.ok !== true) { setAssetTypeFormError(draft.error); return }
+            const ok = await assetTypeSave('create', { label: draft.label, prefix: draft.prefix }, '已创建类型：' + draft.label + '（' + draft.prefix + '）')
+            if (ok) { setAssetTypeFormLabel(''); setAssetTypeFormPrefix(''); setAssetTypeFormOpen(false) }
+          }
+          const deleteAssetType = async (prefix, label) => {
+            if (assetTypeCardCountOf(prefix) > 0) return
+            const ok = await assetTypeSave('delete', { prefix }, '已删除类型：' + label + '（' + prefix + '）；前缀 ' + prefix + ' 将保留，不可再使用')
+            if (ok) setAssetTypeDeleteConfirm('')
+          }
+          const moveAssetType = async (prefix, direction) => {
+            const prefixes = assetTypeCustomList.map((item) => item.prefix)
+            const index = prefixes.indexOf(prefix)
+            const target = index + direction
+            if (index < 0 || target < 0 || target >= prefixes.length) return
+            const next = prefixes.slice()
+            const [item] = next.splice(index, 1)
+            next.splice(target, 0, item)
+            await assetTypeSave('reorder', { prefixes: next }, '顺序已更新')
+          }
+          const refreshAssetTypes = async () => {
+            setAssetTypeConflict(false)
+            setAssetTypeFormError('')
+            await loadAssets({ keepView: true }).catch(() => {})
+          }
+          const assetTypeManagerEntryNode = assetTypesSupported
+            ? h('button', {
+                type: 'button',
+                className: 'ad-btn ad-sm',
+                'data-asset-type-manager-toggle': 'true',
+                'aria-haspopup': 'true',
+                'aria-expanded': assetTypeManagerOpen,
+                'aria-controls': 'asset-type-manager',
+                title: '管理资产类型（自定义前缀/中文名/目录）',
+                onClick: () => { setAssetTypeManagerOpen((value) => !value); setAssetTypeFormError(''); setAssetTypeConflict(false) },
+              }, '管理类型')
+            : null
+          const assetTypeManagerNode = assetTypesSupported && assetTypeManagerOpen
+            ? h('div', {
+                id: 'asset-type-manager',
+                className: 'ad-asset-type-manager',
+                'data-asset-type-manager': 'true',
+                role: 'region',
+                'aria-labelledby': 'asset-type-manager-title',
+                onKeyDown: (event) => { if (event && event.key === 'Escape') { setAssetTypeManagerOpen(false); setAssetTypeDeleteConfirm('') } },
+                style: { border: '1px solid var(--ad-border)', borderRadius: 8, background: 'var(--ad-bg-base)', padding: 10, marginBottom: 10, fontSize: 12 },
+              },
+                h('div', { className: 'ad-row', style: { alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                  h('h3', { id: 'asset-type-manager-title', style: { margin: 0, fontSize: 14 } }, '资产类型管理'),
+                  h('span', { className: 'ad-sub' }, '最多 20 个自定义类型（已用 ' + assetTypeCustomList.length + '/20）'),
+                  h('div', { style: { flex: 1 } }),
+                  h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-type-manager-close': 'true', 'aria-label': '关闭类型管理', onClick: () => { setAssetTypeManagerOpen(false); setAssetTypeDeleteConfirm('') } }, '×')),
+                h('div', { className: 'ad-sub', style: { margin: '4px 0 8px' } }, '内置类型不可改名或删除；自定义类型创建后名称与目录固定；有卡类型不可删除。'),
+                assetTypeManagerNotice ? h('div', { className: 'ad-ok', role: 'status', 'data-asset-type-notice': 'true' }, assetTypeManagerNotice) : null,
+                assetTypeConflict
+                  ? h('div', { className: 'ad-err', role: 'alert', 'data-asset-type-conflict': 'true' }, '类型注册表已被其他窗口或 Agent 修改，请刷新后重试', h('button', { type: 'button', className: 'ad-btn ad-sm', onClick: () => { refreshAssetTypes().catch(() => {}) } }, '刷新类型'))
+                  : null,
+                assetTypeFormError ? h('div', { className: 'ad-err', role: 'alert', 'data-asset-type-form-error': 'true' }, assetTypeFormError) : null,
+                h('div', { className: 'ad-row', style: { alignItems: 'center', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
+                  h('button', { type: 'button', className: 'ad-btn ad-sm ad-primary', 'data-asset-type-new': 'true', disabled: assetTypeManagerBusy || assetTypeCustomList.length >= 20, title: assetTypeCustomList.length >= 20 ? '最多 20 个自定义类型' : '新建自定义资产类型', onClick: () => { setAssetTypeFormOpen((value) => !value); setAssetTypeFormError(''); setAssetTypeFormLabel(''); setAssetTypeFormPrefix('') } }, assetTypeFormOpen ? '取消新建' : '＋ 新建类型'),
+                  assetTypeCustomList.length >= 20 ? h('span', { className: 'ad-sub' }, '最多 20 个自定义类型') : null),
+                assetTypeFormOpen
+                  ? h('div', { className: 'ad-asset-type-form', 'data-asset-type-form': 'true', style: { border: '1px solid var(--ad-border)', borderRadius: 6, padding: 8, marginBottom: 8 } },
+                      h('div', { className: 'ad-row', style: { gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' } },
+                        h('label', { className: 'ad-field' }, h('span', null, '显示名'), h('input', { className: 'ad-input ad-sm', type: 'text', maxLength: 8, value: assetTypeFormLabel, placeholder: '1–8 字，创建后不可改名', 'aria-label': '类型显示名', 'aria-invalid': assetTypeFormError ? 'true' : undefined, 'data-asset-type-label-input': 'true', onChange: (event) => setAssetTypeFormLabel(event.target.value), disabled: assetTypeManagerBusy })),
+                        h('label', { className: 'ad-field' }, h('span', null, '前缀'), h('input', { className: 'ad-input ad-sm', type: 'text', maxLength: 3, value: assetTypeFormPrefix, placeholder: assetTypePrefixCandidate || '3 位大写字母', 'aria-label': '类型前缀', 'aria-invalid': assetTypeFormError ? 'true' : undefined, 'data-asset-type-prefix-input': 'true', onChange: (event) => setAssetTypeFormPrefix(event.target.value.toUpperCase().slice(0, 3)), disabled: assetTypeManagerBusy })),
+                        h('div', { className: 'ad-field' }, h('span', null, '目录名'), h('code', { 'data-asset-type-dir-preview': 'true' }, assetTypeFormDir || '（由显示名生成）'))),
+                      h('div', { className: 'ad-sub', style: { marginTop: 4 } }, '预览：将创建 素材/短剧资产/' + (assetTypeFormDir || '{显示名}卡') + '/'),
+                      h('div', { className: 'ad-row', style: { gap: 6, marginTop: 6 } },
+                        h('button', { type: 'button', className: 'ad-btn ad-sm ad-primary', 'data-asset-type-create': 'true', disabled: assetTypeManagerBusy || assetTypeCustomList.length >= 20, onClick: () => { createAssetType().catch(() => {}) } }, assetTypeManagerBusy ? '保存中…' : '创建类型'),
+                        h('button', { type: 'button', className: 'ad-btn ad-sm', onClick: () => { setAssetTypeFormOpen(false); setAssetTypeFormError('') }, disabled: assetTypeManagerBusy }, '取消')))
+                  : null,
+                h('div', { 'data-asset-type-list': 'true' },
+                  h('div', { className: 'ad-row', style: { gap: 6, alignItems: 'center' } },
+                    h('strong', null, '自定义类型'),
+                    h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-type-builtin-toggle': 'true', 'aria-expanded': assetTypeBuiltinOpen, onClick: () => setAssetTypeBuiltinOpen((value) => !value) }, (assetTypeBuiltinOpen ? '收起' : '查看') + '内置 10 类固定')),
+                  assetTypeCustomList.length
+                    ? assetTypeCustomList.map((item, index) => {
+                        const cardCount = assetTypeCardCountOf(item.prefix)
+                        const deleteOpen = assetTypeDeleteConfirm === item.prefix
+                        return h('div', { className: 'ad-row', key: item.prefix, 'data-asset-type-row': item.prefix, style: { gap: 6, alignItems: 'center', padding: '4px 0', borderTop: '1px solid var(--ad-border)', flexWrap: 'wrap' } },
+                          h('code', null, item.prefix),
+                          h('span', { 'data-asset-type-row-label': item.prefix }, item.label),
+                          h('span', { className: 'ad-sub' }, item.dirLabel),
+                          h('span', { className: 'ad-sub' }, '卡数 ' + cardCount),
+                          h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-type-up': item.prefix, disabled: assetTypeManagerBusy || index === 0, 'aria-label': '上移 ' + item.label, onClick: () => { moveAssetType(item.prefix, -1).catch(() => {}) } }, '↑'),
+                          h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-type-down': item.prefix, disabled: assetTypeManagerBusy || index === assetTypeCustomList.length - 1, 'aria-label': '下移 ' + item.label, onClick: () => { moveAssetType(item.prefix, 1).catch(() => {}) } }, '↓'),
+                          deleteOpen
+                            ? h('span', { 'data-asset-type-delete-confirm': item.prefix, style: { display: 'inline-flex', gap: 4, alignItems: 'center' } }, '确认删除' + item.label + '（' + item.prefix + '）？不可撤销',
+                                h('button', { type: 'button', className: 'ad-btn ad-sm ad-btn-danger', 'data-asset-type-delete-confirm-yes': item.prefix, disabled: assetTypeManagerBusy || cardCount > 0, onClick: () => { deleteAssetType(item.prefix, item.label).catch(() => {}) } }, '删除'),
+                                h('button', { type: 'button', className: 'ad-btn ad-sm', onClick: () => setAssetTypeDeleteConfirm('') }, '取消'))
+                            : h('button', { type: 'button', className: 'ad-btn ad-sm ad-btn-danger', 'data-asset-type-delete': item.prefix, disabled: assetTypeManagerBusy || cardCount > 0, title: cardCount > 0 ? '该类型有 ' + cardCount + ' 张资产卡，需先清空或迁移后才能删除' : '删除该空类型', 'aria-label': cardCount > 0 ? '该类型有 ' + cardCount + ' 张资产卡，需先清空或迁移后才能删除' : '删除类型 ' + item.label, onClick: () => setAssetTypeDeleteConfirm(item.prefix) }, '删除'))
+                      })
+                    : h('div', { className: 'ad-sub', 'data-asset-type-empty': 'true', style: { padding: '6px 0' } }, '还没有自定义类型'),
+                  assetTypeBuiltinOpen
+                    ? h('div', { 'data-asset-type-builtins': 'true', style: { marginTop: 6 } }, assetTypeBuiltinList.map((item) => h('div', { className: 'ad-row', key: item.prefix, style: { gap: 6, alignItems: 'center', color: 'var(--ad-label-secondary)' } }, h('code', null, item.prefix), h('span', null, item.label), h('span', null, item.dirLabel), h('span', null, '卡数 ' + assetTypeCardCountOf(item.prefix)), h('span', null, '内置'))))
+                    : null)
+              )
+            : null
+
           if (tab === 'visualbible') {
             body.push(h('div', { key: 'vb-only', 'data-vb-tab': 'true' }, visualBibleNode))
           } else {
@@ -26817,12 +27434,15 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                           if (!hasIntersectionObserver()) ensureAssetImages(assetCardImagePaths(filterAssetCards(assetCards, type, assetQuery).slice(0, LIST_PAGE_SIZE)))
                         },
                       }, `${label} ${count}`))),
-                      h('button', { type: 'button', className: 'ad-asset-chip', 'aria-pressed': assetTypeGroupMode, 'data-asset-type-group-toggle': 'true', title: '按中文类型目录（人物/场景/道具/特效/载具/服装/其他）分组展示', onClick: () => setAssetTypeGroupMode((value) => !value) }, '按类型目录分组')),
+                      allTypeChips.length > 8
+                        ? h('button', { type: 'button', className: 'ad-asset-chip', 'data-asset-type-more': 'true', 'aria-expanded': assetTypeMoreOpen, 'aria-controls': 'asset-type-more-panel', onClick: () => setAssetTypeMoreOpen((value) => !value) }, assetTypeMoreOpen ? '收起更多类型' : ('更多类型' + (hiddenTypeCount > 0 ? '（' + hiddenTypeCount + '）' : '')))
+                        : null,
+                      h('button', { type: 'button', className: 'ad-asset-chip', 'aria-pressed': assetTypeGroupMode, 'data-asset-type-group-toggle': 'true', title: '按中文类型目录（人物/场景/道具/特效/载具/服装/其他）分组展示', onClick: () => setAssetTypeGroupMode((value) => !value) }, '按类型目录分组'), assetTypeManagerEntryNode), assetTypeManagerNode, assetTypeMoreOpen ? h('div', { id: 'asset-type-more-panel', 'data-asset-type-more-panel': 'true', className: 'ad-sub', role: 'status' }, '已展开全部类型') : null,
                     (() => { const selectedCount = Object.keys(assetBatchSelected || {}).filter((id) => assetBatchSelected[id]).length; const floating = selectedCount > 0; const barStyle = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6, padding: '8px 10px', border: '1px solid var(--ad-border)', borderRadius: 8, background: 'var(--ad-bg-base)', boxShadow: '0 4px 16px var(--ad-border)', fontSize: 12, ...assetBatchBarStyle }; if (!floating) return null; return h('div', { ref: assetBatchBarRef, className: 'ad-asset-batch-bar', 'data-asset-batch-bar': 'true', 'data-asset-batch-floating': floating ? 'true' : undefined, role: 'group', 'aria-label': '批量生成队列', style: barStyle }, h('div', { 'data-asset-batch-text': 'true', style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0, flex: '1 1 auto' } }, h('span', { 'data-asset-batch-count': 'true' }, '已选 ' + selectedCount + ' / 20'), h('span', { className: 'ad-sub', 'data-asset-batch-hint': 'true' }, '批量：勾选多张后加入队列'), assetBatchQueue.length ? h('span', { className: 'ad-sub', 'data-asset-batch-queue-count': 'true' }, '排队中 ' + assetBatchQueue.length) : null, assetBatchNotice ? h('span', { className: assetBatchNotice.indexOf('失败') >= 0 ? 'ad-err' : 'ad-sub', 'data-asset-batch-notice': 'true' }, assetBatchNotice) : null), h('div', { 'data-asset-batch-actions': 'true', style: { display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', flex: '0 0 auto' } }, h('button', { type: 'button', className: 'ad-btn ad-sm ad-primary', 'data-asset-batch-enqueue': 'true', disabled: !selectedCount, onClick: () => assetBatchEnqueue() }, '加入队列'), h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-asset-batch-clear': 'true', disabled: !selectedCount, onClick: () => { setAssetBatchSelected({}); setAssetBatchNotice('') } }, '取消选择'))) })(),
                     visibleAssetCards.length
                       ? (assetTypeGroupMode
                           ? h('div', { 'data-asset-type-grouped': 'true' },
-                              ASSET_TYPE_DIR_ORDER.map((dirLabel) => {
+                              assetTypeDirOrderOf().map((dirLabel) => {
                                 const groupCards = pagedAssetCards.filter((card) => assetTypeDirLabelOf(card) === dirLabel)
                                 if (!groupCards.length) return null
                                 return h('div', { key: 'type-group-' + dirLabel, 'data-asset-type-group': dirLabel, className: 'ad-asset-type-group' },
@@ -26865,7 +27485,9 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
                                     : null),
                                   voiceOverlayNode(voiceTarget, { variant: 'card' }))
                               })))
-                      : h('div', { className: 'ad-table-empty' }, assetQuery.trim() ? '没有匹配的资产卡（换个编号或名称试试）' : (assetTypeFilter === 'VEH' && !assetQuery.trim() ? '暂无载具资产卡' : (assetLibraryV2 ? (assetMigrateState.state === 'running' ? '正在迁移资产图片…' : '资产库暂无资产卡：生成资产卡后会自动出现在这里（无图卡显示占位）') : '该分类下暂时没有资产卡'))),
+                      : h('div', { className: 'ad-table-empty', 'data-asset-empty-type': customEmptyType ? customEmptyType.prefix : undefined },
+                          assetQuery.trim() ? '没有匹配的资产卡（换个编号或名称试试）' : (customEmptyType ? ('暂无' + customEmptyType.label + '资产卡（可由 Agent 创建）') : (assetTypeFilter === 'VEH' ? '暂无载具资产卡' : (assetLibraryV2 ? (assetMigrateState.state === 'running' ? '正在迁移资产图片…' : '资产库暂无资产卡：生成资产卡后会自动出现在这里（无图卡显示占位）') : '该分类下暂时没有资产卡'))),
+                          customEmptyType ? h('div', { className: 'ad-sub', 'data-asset-type-empty-dependency': 'true', style: { marginTop: 4 } }, '当前版本请由 Agent/Skill 创建该类型资产卡') : null),
                     listHasMore(visibleAssetCards.length, assetCardLimit)
                       ? h('div', { className: 'ad-pager' },
                           h('span', { className: 'ad-pager-info' }, `已显示 ${assetCardRenderCount} / ${visibleAssetCards.length}`),
@@ -27847,7 +28469,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
           key: 'settings-overlay',
           onMouseDown: (event) => { if (event.target === event.currentTarget) setSettingsOverlay(false) },
         },
-          h('div', { className: 'ad-modal ad-settings-overlay-panel', id: 'ad-settings-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'AI 短剧设置', 'aria-keyshortcuts': 'Escape' },
+          h('div', { className: 'ad-modal ad-settings-overlay-panel', id: 'ad-settings-dialog', ref: settingsPanelRef, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'AI 短剧设置', 'aria-keyshortcuts': 'Escape' },
             h(SettingsSection, {
               embedded: true,
               projectTitle: openTitle,
@@ -28363,6 +28985,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
               h('button', { type: 'button', className: 'ad-btn', onClick: closeBackupPanel, disabled: backupBusy || backupVerifyBusy || restoreApplying }, '关闭')))))
       }
       if (visualLightboxNode) children.push(visualLightboxNode)
+      children.push(h(OpaqueThemeGuard, { key: 'opaque-theme-guard' }))
       children.push(h(TaskNoticeDock, { key: 'task-notice-dock' }))
       return h('div', { className: 'ad-shell', role: 'region', 'aria-label': 'AI 短剧工作区' }, children)
     }

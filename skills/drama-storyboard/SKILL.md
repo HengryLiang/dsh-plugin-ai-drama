@@ -43,7 +43,7 @@ user-invocable: true
 2. **分组总控**：每组先写总控（情绪曲线/节奏目标/视觉基调/本组禁令），全文落分析 JSON `groupControls[groupId]`；`storyboard-groups.notes` 只作 ≤500 字短摘要，侧车不回写未知字段。
 3. **卡片与复制**：单镜/整组/整段/整集复制默认六段（总控+镜头段/光影/现场声/台词/资产），空值固定占位；复制由面板纯函数生成，剪贴板与预览同源。
 4. **命名**：卡片/表格/复制显示 `EP001-Shot-01`（旧自由镜号**只展示不改写**）；无映射的旧镜号保留原值并标「未标注/无法解析」。
-5. **保存链**：面板保存=`storyboard-save`（写 JSON+MD+history 按现状）；Agent 产物=`drama_write_content(kind=storyboard)` 写入正式分镜（写前快照/expectedHash 保护）。
+5. **保存链**：面板保存=`storyboard-save`（写 JSON+MD+history 按现状）；Agent 产物=`drama_write_content(kind=storyboard)` 写入正式分镜（整表替换，写前快照/expectedHash 保护；**单镜回填请用 drama_upsert_shot**）。
 
 ## 交付
 
@@ -59,3 +59,12 @@ user-invocable: true
 ## 快照限制（A-25/LIM-2，2026-10 已知）
 
 当前版本 storyboard accept 的 history 快照为 no-op（见 `HOST-AUDIT.md §6.8`）；不要向用户承诺「可回滚到上一版分镜」，需要历史请手动复制分镜文件（P1 修复）。
+
+## 单镜回填（v0.16.335）
+
+- 回填单镜：先 `drama_get_shot` 读全文 → `drama_upsert_shot` 写入；禁止用 write_content 整表改单镜、禁止手改 JSON/MD。
+
+## 分集剧本版本化（v0.16.363）
+
+- 分集剧本写入用 `drama_upsert_episode`（单集 patch，自动归档旧版、revision+1）；禁止用 `write_content` 的 kind=file 直写 `分集剧本/`。`.aidrama/episodes/*.json` 是唯一真源，`分集剧本/*.md` 只是渲染产物，不要手改。
+- 查看/恢复剧本历史版本：`drama_episode_versions`（list 只读；restore 需用户批准，生成新版本，不删历史）。

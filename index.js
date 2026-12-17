@@ -15,6 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import * as store from './lib/store.js'
+import * as assetTypes from './lib/asset-types.js'
 import { buildBundledSkillInventory } from './lib/skill-managed.js'
 import { assertSafeRelPath } from './lib/names.js'
 import * as drafts from './lib/drafts.js'
@@ -125,6 +126,8 @@ const METHODS = [
   'asset-cards-migrate',
   // RC-30（v0.16.136，Lead 批准方案 A）：宿主直连画布单资产生图（METHODS 78→79；工具面不变）
   'asset-generate',
+  // RC-115（v0.16.342）：自定义资产类型注册表（METHODS 79→80，add-only）
+  'asset-type-save',
   'finalized-list',
   'finalize-episode',
   'finalized-restore',
@@ -321,7 +324,7 @@ const WRITE_TARGETS = {
       return ['素材/封面/cover.png', '素材/封面/cover.jpg', '素材/封面/cover.jpeg', '素材/封面/cover.webp']
     }
     const episode = Number(input && (input.episode ?? input.order))
-    if (!Number.isInteger(episode) || episode < 1 || episode > 9999) return null
+    if (!Number.isInteger(episode) || episode < 0 || episode > 9999) return null
     const rawKey = String((input && (input.shotKey ?? input.shotNumber ?? input.shotId)) || '').trim()
     const match = /(\d+)\s*$/u.exec(rawKey)
     if (!match) return null
@@ -338,7 +341,7 @@ const WRITE_TARGETS = {
   // RC-26（v0.16.132 add-only）：配音稿导出迁到 导出/（单集可精确给出 target；全量导出动态文件由 store 内部 guard 写）。
   'voice-script-export': (input) => {
     const order = Number(input && input.order)
-    if (!Number.isInteger(order) || order < 1 || order > 9999) return null
+    if (!Number.isInteger(order) || order < 0 || order > 9999) return null
     return [`导出/配音稿-第${String(order).padStart(3, '0')}集.md`]
   },
   // v0.16.10（task-157 / M2）：账本默认纯读；仅在 renderFile:true 时显式写文件并进入事务/审计。
@@ -360,6 +363,7 @@ const WRITE_TARGETS = {
   'asset-cards-migrate': () => null,
   // RC-30（v0.16.136）：submit 写任务 sidecar；status 只读；collect 目标文件动态由 route 内部事务传入。
   'asset-generate': (input) => (input && String(input.action || 'submit') === 'submit' ? ['.aidrama/asset-generation.json'] : null),
+  'asset-type-save': () => ['.aidrama/assets/asset-types.json'],
 }
 
 /**
@@ -418,8 +422,8 @@ function fail(status, code, error) {
 
 /** v0.15.11（task-134 / IMP-H）：assets-import 请求体上限 70MB（50MB 文件 base64 约 66.7M 字符 + JSON 余量）。 */
 const IMPORT_REQUEST_MAX_BYTES = 70 * 1024 * 1024
-/** v0.16.96（D-0042）：media-upload 请求体上限 12MB（8MB 图片 base64 约 10.7M 字符 + JSON 余量）。 */
-const MEDIA_UPLOAD_REQUEST_MAX_BYTES = 12 * 1024 * 1024
+/** v0.16.355：media-upload 请求体上限 32MB（20MB 图片 base64 约 28M 字符 + JSON 余量）。 */
+const MEDIA_UPLOAD_REQUEST_MAX_BYTES = 32 * 1024 * 1024
 
 function requestTooLargeError() {
   const error = new Error('请求体过大（上限约 70MB）')
@@ -583,6 +587,7 @@ async function dispatch(method, input, root, scope, context = {}) {
         // N1 add-only：sidecar 权威 revision/statusVersion v2 能力标记。
         assetGenerationRevisionSupported: true,
         assetGenerationStatusVersion: 2,
+        assetTypesSupported: true,
         // v0.16.208（D-0092 视频）：add-only 能力标记；视频仅 LibTV 后端，neowow 不声明支持。
         videoGenSupported: true,
         videoBackends: ['libtv'],
@@ -601,27 +606,8 @@ async function dispatch(method, input, root, scope, context = {}) {
     }
 
     case 'create-project': {
+      // v0.16.338：默认不自动绑定项目会话；项目会话一律由用户在设置中手动绑定。
       const project = await store.createProject(root, input.title)
-      // RC-22（v0.16.100）：面板创建 → client 传 sessionId，host 用 agents 服务解析会话头（best-effort，失败不阻断）
-      const transportSessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : ''
-      if (transportSessionId && project && project.title) {
-        try {
-          const agents = safeGet(scope, 'agents')
-          const agent = agents && typeof agents.get === 'function' ? agents.get(transportSessionId) : undefined
-          const header = agent && agent.session && agent.session.header
-          const sessionId = header && typeof header.id === 'string' ? header.id.trim() : ''
-          if (sessionId) {
-            await store.bindProjectSession(root, project.title, {
-              sessionId,
-              cwd: typeof header.cwd === 'string' ? header.cwd : '',
-              preset: typeof header.agentPreset === 'string' ? header.agentPreset : '',
-              source: 'created',
-            })
-          }
-        } catch {
-          /* best-effort：绑定失败不阻断创建 */
-        }
-      }
       return { ok: true, project }
     }
 
@@ -664,8 +650,14 @@ async function dispatch(method, input, root, scope, context = {}) {
     case 'episode-read':
       return { ok: true, ...(await store.readEpisode(root, input.title, input.order)) }
 
-    case 'episode-write':
-      return { ok: true, saved: await store.writeEpisode(root, input.title, input.order, input.text) }
+    case 'episode-write': {
+      // v0.16.363：episode-write 保留，内部走版本化服务（JSON 真源/revision/归档）。
+      const saved = await store.writeEpisode(root, input.title, input.order, input.text, {
+        ...(input.expectedRevision !== undefined ? { expectedRevision: input.expectedRevision } : {}),
+        ...(input.expectedHash !== undefined ? { expectedHash: input.expectedHash } : {}),
+      })
+      return { ok: true, saved, revision: saved && saved.revision, archivePath: saved && saved.archivePath, archiveJsonPath: saved && saved.archiveJsonPath, hash: saved && saved.hash }
+    }
 
     /* ---------------- E1（T6）：编辑器往返 doc-read / doc-save / doc-notify ---------------- */
     case 'doc-read': {
@@ -783,7 +775,7 @@ async function dispatch(method, input, root, scope, context = {}) {
         if (input.shots !== undefined || input.groups !== undefined) {
           return fail(400, 'invalid-args', 'groupIdEdits 不能与 shots/groups 同时提供')
         }
-        if (!Number.isInteger(Number(input.order)) || Number(input.order) < 1) {
+        if (!Number.isInteger(Number(input.order)) || Number(input.order) < 0) {
           return fail(400, 'invalid-args', 'groupIdEdits 需要正整数 order')
         }
         if (!input.expectedHash || typeof input.expectedHash !== 'object' || Array.isArray(input.expectedHash)) {
@@ -1157,10 +1149,27 @@ async function dispatch(method, input, root, scope, context = {}) {
           else responseAssets = projected
         }
       }
+      // RC-115（v0.16.342）：add-only 资产类型目录；无文件/损坏只读降级，不阻断 assets-get。
+      let assetTypesExtra
+      try {
+        const typeState = await store.getAssetTypeCatalog(root, input.title)
+        assetTypesExtra = {
+          assetTypes: typeState.assetTypes,
+          assetTypesHash: typeState.hash,
+          ...(typeState.error ? { assetTypesError: { code: typeState.error, message: '资产类型注册表损坏；仅返回内置类型' } } : {}),
+        }
+      } catch (error) {
+        assetTypesExtra = {
+          assetTypes: assetTypes.BUILTIN_ASSET_TYPES.map((entry) => ({ prefix: entry.prefix, label: entry.label, dirLabel: entry.dirLabel, order: entry.order, builtin: true })),
+          assetTypesHash: null,
+          assetTypesError: { code: 'registry-error', message: error instanceof Error ? error.message : String(error) },
+        }
+      }
       const result = {
         ok: true,
         assets: responseAssets,
         cards: responseCards,
+        ...assetTypesExtra,
         registryOk: assetsState.registryOk,
         ...(assetsState.registryWarning ? { registryWarning: assetsState.registryWarning } : {}),
         ...importHistoryExtra,
@@ -1249,6 +1258,16 @@ async function dispatch(method, input, root, scope, context = {}) {
         targets: plan.targets,
       }, async () => assetMigration.applyAssetCardMediaMigration(root, input.title, plan))
       return { ok: true, dryRun: false, ...applied }
+    }
+
+    case 'asset-type-save': {
+      // RC-115（v0.16.342）：自定义资产类型注册表 create/delete/reorder；expectedHash 并发保护。
+      // v0.16.345：dispatch 必须显式传 title（store 签名为 root,title,input）。
+      const rawTitle = input && input.title
+      const title = typeof rawTitle === 'string' ? rawTitle.trim() : rawTitle
+      if (typeof title !== 'string' || !title) return fail(400, 'invalid-args', 'title 必填')
+      const result = await store.applyAssetTypeOperation(root, title, input)
+      return { ok: true, ...result }
     }
 
     case 'asset-generate': {
@@ -2331,7 +2350,7 @@ function dramaCapabilityOf(agent) {
   }
 }
 
-/** T3（P1-L）：测试用途工具只在显式环境变量开启时注册（默认关闭，生产工具面保持 34 个）。 */
+/** T3（P1-L）：测试用途工具只在显式环境变量开启时注册（默认关闭，生产工具面保持 38 个）。 */
 export function dramaTestToolsEnabled(env = process.env) {
   return Boolean(env && env.DSH_AI_DRAMA_TEST_TOOLS === '1')
 }
@@ -2745,6 +2764,10 @@ function attachAgentTools(ctx, config, host) {
         if (kind === 'file' && args && args.path) return [String(args.path)]
         return null
       },
+      drama_upsert_shot: () => ['分镜', '.aidrama/storyboard'],
+      drama_upsert_episode: () => ['分集剧本', '.aidrama/episodes'],
+      drama_episode_versions: (args) => (args && args.action === 'restore' ? ['分集剧本', '.aidrama/episodes', '归档/剧本', '.aidrama/archive'] : null),
+      drama_glossary: (args) => (args && ['add', 'update'].includes(args.action) ? ['.aidrama/glossary.json', '.aidrama/history'] : null),
       drama_finalize_episode: () => ['定稿/定稿记录.md', '.aidrama/finalized.json'],
       drama_import_script: (args) => (args && args.action === 'apply' ? ['分集剧本'] : null),
       drama_add_asset: () => ['.aidrama/assets.json', '素材/素材清单.md'],
@@ -3030,7 +3053,7 @@ async function runDramaCommand(invocation, resolveRoot) {
 
     if (sub === '定稿') {
       const order = Number(rest[0])
-      if (!Number.isFinite(order) || order < 1) return { kind: 'error', text: '用法：/drama 定稿 <集数> [剧名]' }
+      if (!Number.isFinite(order) || order < 0) return { kind: 'error', text: '用法：/drama 定稿 <集数> [剧名]' }
       const title = await pickProject(root, rest.slice(1).join(' '))
       const result = await store.finalizeEpisode(root, title, order)
       return { kind: 'success', text: `《${title}》第 ${result.order} 集已定稿 v${result.version}（镜头 ${result.shots} 个）` }

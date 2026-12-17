@@ -121,3 +121,12 @@ user-invocable: true
 - v1 判据对应 `证据/v0.10-判据候选清单-2026-10-18.json` 的 **PD-01/02/03/04/05/06/08/09**（06 草帽九项中除 POV 外的八项，依 PM/Lead 指定）。
 - 全部为自写定义/自写示例，不复制草帽原文；交付前用 `_recover/verify-skill-draft-overlap.mjs` 做字符级最长公共子串自检（语料：草帽原文/06 分析/01–05/外部技能；阈值 ≤20 字；历史结果 max=19）。
 - 后续 v0.10.1 判据机器化后，本清单与 `lib/checks.js` 新判据 id 一一对应：文本给写作侧，代码给门禁侧，避免双维护。
+
+## 单镜回填（v0.16.335）
+
+- 回填单镜：先 `drama_get_shot` 读全文 → `drama_upsert_shot` 写入；禁止用 write_content 整表改单镜、禁止手改 JSON/MD。
+
+## 分集剧本版本化（v0.16.363）
+
+- 分集剧本写入用 `drama_upsert_episode`（单集 patch，自动归档旧版、revision+1）；禁止用 `write_content` 的 kind=file 直写 `分集剧本/`。`.aidrama/episodes/*.json` 是唯一真源，`分集剧本/*.md` 只是渲染产物，不要手改。
+- 查看/恢复剧本历史版本：`drama_episode_versions`（list 只读；restore 需用户批准，生成新版本，不删历史）。

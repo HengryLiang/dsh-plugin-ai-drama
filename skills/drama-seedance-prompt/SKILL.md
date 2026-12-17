@@ -169,3 +169,12 @@ user-invocable: true
 - **声音**：每镜有现场声？误写 BGM 或不存在的声源？贯穿声源连续？一镜到底的音效已撤到顶部？
 
 发现问题时**先修连续性与物理，再优化漂亮程度**。
+
+## 单镜回填（v0.16.335）
+
+- 回填单镜：先 `drama_get_shot` 读全文 → `drama_upsert_shot` 写入；禁止用 write_content 整表改单镜、禁止手改 JSON/MD。
+
+## 分集剧本版本化（v0.16.363）
+
+- 分集剧本写入用 `drama_upsert_episode`（单集 patch，自动归档旧版、revision+1）；禁止用 `write_content` 的 kind=file 直写 `分集剧本/`。`.aidrama/episodes/*.json` 是唯一真源，`分集剧本/*.md` 只是渲染产物，不要手改。
+- 查看/恢复剧本历史版本：`drama_episode_versions`（list 只读；restore 需用户批准，生成新版本，不删历史）。

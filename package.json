@@ -1,8 +1,8 @@
 {
   "name": "dsh-plugin-ai-drama",
-  "version": "0.16.319",
+  "version": "0.16.373",
   "type": "module",
-  "description": "DeepSeek Harness 插件：AI 短剧工作区（立项 / 总纲 / 人物 / 剧本 / 分镜 / 素材 / 导出）+「短剧模式」Agent 预设（33 个 drama_* 工具、19 个随包技能、14 页签面板）",
+  "description": "DeepSeek Harness 插件：AI 短剧工作区（立项 / 总纲 / 人物 / 剧本 / 分镜 / 素材 / 导出）+「短剧模式」Agent 预设（38 个 drama_* 工具、19 个随包技能、14 页签面板）",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
@@ -50,14 +50,33 @@
     }
   },
   "engines": {
-    "node": "^22.19.0 || ^24.0.0"
+    "node": "^22.19.0 || ^24.0.0",
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
   },
   "scripts": {
     "test": "node test/public-smoke.mjs",
     "check": "node --check index.js && node --check client.js && node --check preset.js"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-skill-filesystem": ">=0.2.0-rc.2 <0.3.0"
+    "@deepseek-ai/dsh-skill-filesystem": ">=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.3.0-rc.1 <0.4.0-0",
+    "react": "18.3.1",
+    "@deepseek-ai/dsh-client-ui-layout": ">=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-client-ui-sidebar": ">=0.3.0-rc.1 <0.4.0-0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-layout": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar": {
+      "optional": true
+    }
   },
   "keywords": [
     "dsh-plugin",

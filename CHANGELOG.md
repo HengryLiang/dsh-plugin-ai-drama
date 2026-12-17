@@ -2,6 +2,38 @@
 
 本项目遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## 0.16.373 — 2026-12-17
+
+本地开发线同步（0.16.319 → 0.16.373）。本版发布时本地完整测试套件 **175 套件：174 通过 / 0 失败 / 1 显式跳过（exit 0）**。
+
+**兼容性（DSH 0.3）**
+
+- 适配 DSH **0.3.0-rc.1**：`engines.dsh` 与 peer 范围改为 `>=0.3.0-rc.1 <0.4.0-0`；
+- 新增必选 peers：`@deepseek-ai/cordis ^4.1.0`、`dsh-skill-filesystem / dsh-llm / dsh-tools / dsh-client-ui-primitives`；
+- 可选 peers：`react 18.3.1`、`dsh-client-ui-layout`、`dsh-client-ui-sidebar`（`peerDependenciesMeta.optional`）。
+
+**自定义资产类型**
+
+- 项目级 `.aidrama/assets/asset-types.json` 为单一事实源；内置 10 类为保留字，自定义 3 位大写前缀（≤20）、有卡类型禁删；
+- 新增 `asset-type-save` 路由（宿主路由 79 → **80**）；素材分类 / 导入分类 / 芯片 / 前缀 / 目录全链路同步；Agent 工具链支持自定义类型。
+
+**剧本 / 分镜版本化**
+
+- 剧本 JSON 唯一真源 + Markdown 渲染；revision / 归档 / 恢复；并发迁移互斥 / 归档去重 / 孤儿清理；legacy 回填失败整体回滚；
+- 新增 5 个工具（工具 33 → **38**）：`drama_upsert_episode`（单集 patch，自动归档旧版 revision+1）、`drama_episode_versions`（list / restore）、`drama_get_shot`（单镜全文）、`drama_upsert_shot`（单镜回填，只改指定字段）、`drama_glossary`（术语表 list / add / update，无 delete）；
+- 一致性检查 `epv-*`（标题 / 归档 / 术语 / 旧名）。
+
+**范围与健壮性**
+
+- 集数范围扩展到 **0–9999**（0 = 第 000 集）；修复第 0 集下拉 / 解析；
+- 单状态图片上限 6 → **99**；资产文件大小上限 8MB → **20MB**（`media-read` 同步 20MB）；
+- 资产图片加载超时 / 重试 / 无障碍加固；资产绑定 409 自动恢复。
+
+**质量**
+
+- 全量 175 套件 174 通过 / 0 失败 / 1 显式跳过。
+
+
 ## 0.16.319 — 2026-11-14
 
 本地开发线同步（0.16.281 → 0.16.319）。本版发布时本地完整测试套件 **173 套件：172 通过 / 0 失败 / 1 显式跳过（exit 0）**。

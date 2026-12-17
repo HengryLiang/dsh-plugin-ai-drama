@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "title": "<项目名>",
+  "note": "sessionId 仅作领域来源登记；插件/子智能体无法跨工作区读取会话内容，不要声称已读原会话。",
+  "domains": {
+    "script":    { "sessionId": "session-<脚本领域会话 id>",    "notes": "" },
+    "world":     { "sessionId": "session-<世界观领域会话 id>",  "notes": "" },
+    "scriptdoc": { "sessionId": "session-<剧本领域会话 id>",    "notes": "" },
+    "assets":    { "sessionId": "session-<资产领域会话 id>",    "notes": "" },
+    "music":     { "sessionId": "session-<音乐领域会话 id>",    "notes": "" },
+    "style":     { "sessionId": "session-<风格圣经领域会话 id>", "notes": "" }
+  }
+}
