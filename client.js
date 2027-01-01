@@ -1909,7 +1909,7 @@ body,:host,.ad-shell,.ad-modal-backdrop,.ad-settings-overlay-panel{
 .ad-settings-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
 .ad-settings-diag{display:flex;flex-direction:column;gap:4px}
 /* v0.12.1（task-17）：会话内 drama_check_consistency 工具卡（只读；仅 --ad-*） */
-.ad-toolview{display:flex;flex-direction:column;gap:6px;margin:4px 0;padding:8px 12px;box-sizing:border-box;max-width:100%;border:1px solid var(--ad-border);border-radius:10px;background:var(--ad-bg-base);color:var(--ad-label-primary);font-size:12px;line-height:1.8}
+.ad-toolview{display:flex;flex-direction:column;gap:6px;margin:4px 0;padding:8px 12px;box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow-wrap:anywhere;border:1px solid var(--ad-border);border-radius:10px;background:var(--ad-bg-base);color:var(--ad-label-primary);font-size:12px;line-height:1.8}
 .ad-toolview-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ad-toolview-title{font-weight:600}
 .ad-toolview-tool{font-size:12px;color:var(--ad-label-secondary)}
@@ -9015,7 +9015,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           : h('div', { className: 'ad-path' }, '也可从侧栏底部「设置」→「AI 短剧」打开此页；两处使用同一组件与同一 settings 数据。'),        settings
           ? h('div', { className: 'ad-settings-footer' },
               h('button', { className: 'ad-btn ad-primary', onClick: saveSettings, disabled: busy, 'aria-keyshortcuts': 'Control+S Meta+S' }, busy ? '保存中…' : '保存设置'),
-              h('span', { className: 'ad-sub' }, '保存后主面板会在窗口重新获得焦点时自动刷新；快捷键：Ctrl/⌘+S 保存当前页签（契约/总纲/人物/世界观/剧本/分镜/本剧记忆）或文档栏，Enter 执行搜索。'),
+              h('span', { className: 'ad-sub' }, '保存后主面板会在窗口重新获得焦点时自动刷新；快捷键：Ctrl/⌘+S 保存当前页签（契约/总纲/人物/世界观/剧本/本剧记忆）或文档栏；分镜文本请点各模块「保存」，Enter 执行搜索。'),
               h('div', { style: { flex: 1 } }),
               closeHandler ? h('button', { className: 'ad-btn ad-sm', onClick: closeHandler }, '关闭') : null)
           : null,
@@ -11604,7 +11604,6 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (typeof document === 'undefined') return undefined
         const onKeyDown = (event) => {
           if (!event || event.key !== 'Escape') return
-          try { wbFlush().catch(() => {}) } catch (error) { /* 保存失败不阻塞关闭 */ }
           setWbPromptExpanded(false)
         }
         document.addEventListener('keydown', onKeyDown)
@@ -11645,8 +11644,8 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const [wbRevealNotice, setWbRevealNotice] = React.useState('')
       const [wbStagingBusy, setWbStagingBusy] = React.useState(false)
       const [wbStagingError, setWbStagingError] = React.useState('')
-      const [wbStagingSrc, setWbStagingSrc] = React.useState('')
-      const [wbStagingSrcState, setWbStagingSrcState] = React.useState('idle')
+      const [wbReferencePreviews, setWbReferencePreviews] = React.useState({})
+      const [wbReferencePreviewPath, setWbReferencePreviewPath] = React.useState('')
       const [wbStagingPreview, setWbStagingPreview] = React.useState(false)
       const [wbAddBusy, setWbAddBusy] = React.useState(false)
       const [wbAddError, setWbAddError] = React.useState('')
@@ -11668,13 +11667,12 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const wbPendingRef = React.useRef(false)
       const wbDraftRevisionRef = React.useRef(0)
       const wbSavedRevisionRef = React.useRef(0)
+      const wbFieldRevisionRef = React.useRef({ scriptExcerpt: 0, videoPrompt: 0 })
       const wbSaveChainRef = React.useRef(Promise.resolve(true))
       const wbExpectedHashRef = React.useRef(null)
       const wbSaveErrorRef = React.useRef('')
       const wbSaveErrorCodeRef = React.useRef('')
       const wbQueueCountRef = React.useRef(0)
-      const wbFlushRef = React.useRef(null)
-      const wbSaveRef = React.useRef(null)
       const wbExtractTriggerRef = React.useRef(null)
       const wbModalRef = React.useRef(null)
       // v0.11.2（task-99）：分镜分组 groups add-only 只读展示（仅 UI 态；无 groups → 零新显示）
@@ -13541,7 +13539,6 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         const currentOrder = episodeNoOf(episodeOrder)
         const currentHeader = parseEpisodeHeader(episodeText)
         if (target === currentOrder && loadedEpisodeOrder === target && currentHeader.episodeNo !== null && currentHeader.episodeNo === target && (tab !== 'storyboard' || loadedShotsOrder === target)) { setEpisodeDropdownOpen(false); return }
-        if (wbFlushRef.current) await wbFlushRef.current().catch(() => false)
         requestLeave(() => {
           setEpisodeOrder(target)
           if (tab === 'episode') loadEpisode(target).catch(() => {})
@@ -14298,10 +14295,20 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const wbClock = () => {
         try { return new Date().toLocaleTimeString('zh-CN', { hour12: false }) } catch (error) { return '' }
       }
+      const wbDraftFieldHas = (field) => Object.keys(wbDraftRef.current || {}).some((key) => { const row = (wbDraftRef.current || {})[key]; return Boolean(row && typeof row[field] === 'string') })
+      const wbPersistDrafts = (draftMap) => {
+        try {
+          if (typeof window === 'undefined' || !window.sessionStorage) return
+          const key = 'ai-drama:wb-drafts:' + String(openTitle || '') + ':' + String(episodeNoOf(episodeOrder))
+          if (draftMap && Object.keys(draftMap).length) window.sessionStorage.setItem(key, JSON.stringify(draftMap))
+          else window.sessionStorage.removeItem(key)
+        } catch (error) { /* 忽略存储不可用 */ }
+      }
       const wbSaveNode = (field) => {
         const st = wbSave[field] || { state: 'saved', at: '' }
-        const retry = () => { wbSaveNow().catch(() => {}) }
-        const merge = () => { wbReloadLatest().catch(() => {}) }
+        const draftField = field === 'prompt' ? 'videoPrompt' : 'scriptExcerpt'
+        const retry = () => { wbSaveTextField(draftField).catch(() => {}) }
+        const merge = () => { wbReloadLatest(draftField).catch(() => {}) }
         const label = st.state === 'idle' ? '未保存'
           : st.state === 'editing' ? '编辑中…'
           : st.state === 'saving' ? '保存中…'
@@ -14316,63 +14323,57 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       const wbSetStatus = (field, state, atOverride) => {
         setWbSave((prev) => ({ ...prev, [field]: { state: state, at: state === 'saved' ? String(atOverride || wbClock()) : (prev[field] && prev[field].at) || '' } }))
       }
-      const wbScheduleSave = () => {
-        wbDirtyRef.current = true
-        wbSetStatus('script', 'editing')
-        wbSetStatus('prompt', 'editing')
-        if (wbTimerRef.current) clearTimeout(wbTimerRef.current)
-        wbTimerRef.current = setTimeout(() => { wbSaveNow().catch(() => {}) }, 800)
-      }
+      const wbFieldStatusKey = (field) => field === 'videoPrompt' ? 'prompt' : 'script'
       const wbEditField = (field, value) => {
         const shot = shots[wbShotIndex]
         if (!shot) return
+        if (field !== 'scriptExcerpt' && field !== 'videoPrompt') return
         wbDraftRevisionRef.current += 1
+        wbFieldRevisionRef.current = { ...(wbFieldRevisionRef.current || {}), [field]: (Number((wbFieldRevisionRef.current || {})[field]) || 0) + 1 }
         const key = wbShotKeyOf(shot, wbShotIndex)
-        setWbDraft((prev) => { const next = { ...prev, [key]: { ...(prev[key] || {}), [field]: value } }; wbDraftRef.current = next; return next })
-        wbScheduleSave()
-        markDirty('storyboard')
-        try {
-          if (typeof window !== 'undefined' && window.sessionStorage) {
-            window.sessionStorage.setItem('ai-drama:wb-drafts:' + String(openTitle || '') + ':' + String(episodeNoOf(episodeOrder)), JSON.stringify(wbDraftRef.current))
-          }
-        } catch (error) { /* 忽略存储不可用 */ }
+        const prevDraft = wbDraftRef.current || wbDraft || {}
+        const nextDraft = { ...prevDraft, [key]: { ...(prevDraft[key] || {}), [field]: value } }
+        wbDraftRef.current = nextDraft
+        setWbDraft(nextDraft)
+        setWbSave((prev) => ({ ...prev, [wbFieldStatusKey(field)]: { state: 'editing', at: (prev[wbFieldStatusKey(field)] && prev[wbFieldStatusKey(field)].at) || '' } }))
+        wbPersistDrafts(nextDraft)
       }
       const wbBuildSaveSnapshot = (overrideShots, options) => {
         const target = episodeNoOf(episodeOrder)
         const shotList = Array.isArray(overrideShots) ? overrideShots : (wbShotsRef.current || shots)
+        const textField = options && (options.textField === 'scriptExcerpt' || options.textField === 'videoPrompt') ? options.textField : ''
         return {
           title: String(openTitle || ''),
           target,
           shotList: (Array.isArray(shotList) ? shotList : []).map((shot) => ({ ...shot })),
-          draftMap: { ...(wbDraftRef.current || wbDraft || {}) },
-          revision: wbDraftRevisionRef.current,
+          draftMap: textField ? { ...(wbDraftRef.current || wbDraft || {}) } : {},
+          revision: textField ? (Number((wbFieldRevisionRef.current || {})[textField]) || 0) : (Number(wbDraftRevisionRef.current) || 0),
           expectedHash: storyboardExpectedHash,
-          skipDrafts: Boolean(options && options.skipDrafts),
+          textField: textField,
+          skipDrafts: !textField,
         }
       }
       const wbPerformSave = async (snapshot, overrideShots) => {
         const title = snapshot.title
         const target = snapshot.target
         const shotList = snapshot.shotList
+        const textField = snapshot.textField || ''
+        const statusKey = textField ? wbFieldStatusKey(textField) : ''
         if (!title || !shotList.length || loadedShotsOrder !== target) {
           wbSaveErrorCodeRef.current = 'guard'
           wbSaveErrorRef.current = !title ? '项目标题缺失，无法保存' : (!shotList.length ? '当前集没有可分镜，无法保存' : '分镜尚未载入，请刷新后重试')
-          wbSetStatus('script', 'failed')
-          wbSetStatus('prompt', 'failed')
+          if (statusKey) wbSetStatus(statusKey, 'failed')
           return false
         }
         const nextShots = shotList.map((shot, index) => {
-          const draft = snapshot.skipDrafts ? {} : (snapshot.draftMap[wbShotKeyOf(shot, index)] || {})
           const next = { ...shot }
-          if (typeof draft.scriptExcerpt === 'string') next.scriptExcerpt = draft.scriptExcerpt
-          if (typeof draft.videoPrompt === 'string') next.videoPrompt = draft.videoPrompt
+          if (textField) {
+            const draft = (snapshot.draftMap || {})[wbShotKeyOf(shot, index)] || {}
+            if (typeof draft[textField] === 'string') next[textField] = draft[textField]
+          }
           return next
         })
-        const latestAtStart = snapshot.revision === wbDraftRevisionRef.current && title === String(openTitle || '') && target === (episodeNoOf(episodeOrder))
-        if (latestAtStart) {
-          wbSetStatus('script', 'saving')
-          wbSetStatus('prompt', 'saving')
-        }
+        if (statusKey) wbSetStatus(statusKey, 'saving')
         try {
           const result = await callStoryboardSave({
             title,
@@ -14389,22 +14390,32 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
               setStoryboardExpectedHash(nextHashes)
             }
           }
-          wbSavedRevisionRef.current = Math.max(Number(wbSavedRevisionRef.current) || 0, Number(snapshot.revision) || 0)
-          const stillLatest = snapshot.revision === wbDraftRevisionRef.current && title === String(openTitle || '') && target === (episodeNoOf(episodeOrder))
-          const hasSkippedDrafts = Boolean(snapshot.skipDrafts && Object.keys(snapshot.draftMap || {}).length)
-          if (stillLatest && !hasSkippedDrafts) {
-            wbDirtyRef.current = false
+          if (textField) {
+            wbSavedRevisionRef.current = Math.max(Number(wbSavedRevisionRef.current) || 0, Number(snapshot.revision) || 0)
+            const stillLatest = Number(snapshot.revision) === (Number((wbFieldRevisionRef.current || {})[textField]) || 0) && title === String(openTitle || '') && target === (episodeNoOf(episodeOrder))
+            if (stillLatest) {
+              const nextDraft = {}
+              for (const [key, entry] of Object.entries(wbDraftRef.current || {})) {
+                if (!entry || typeof entry !== 'object') continue
+                const copy = { ...entry }
+                if (typeof copy[textField] === 'string') delete copy[textField]
+                if (Object.keys(copy).length) nextDraft[key] = copy
+              }
+              wbDraftRef.current = nextDraft
+              setWbDraft(nextDraft)
+              wbPersistDrafts(nextDraft)
+              if (!Object.keys(nextDraft).length) wbDirtyRef.current = false
+              wbSaveErrorCodeRef.current = ''
+              wbSaveErrorRef.current = ''
+              wbSetStatus(statusKey, 'saved', wbClock())
+              say(textField === 'scriptExcerpt' ? '剧本摘录已保存' : '视频提示词已保存')
+            } else {
+              wbSetStatus(statusKey, 'editing')
+            }
+          } else {
             clearDirty('storyboard')
             wbSaveErrorCodeRef.current = ''
             wbSaveErrorRef.current = ''
-            wbSetStatus('script', 'saved', wbClock())
-            wbSetStatus('prompt', 'saved', wbClock())
-            say('分镜摘录与视频提示词已保存')
-          } else {
-            wbDirtyRef.current = true
-            wbSetStatus('script', 'editing')
-            wbSetStatus('prompt', 'editing')
-            if (title === String(openTitle || '') && target === (episodeNoOf(episodeOrder))) wbScheduleSave()
           }
           return true
         } catch (error) {
@@ -14412,15 +14423,15 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           const message = String((error && error.message) || error || '保存失败')
           wbSaveErrorCodeRef.current = code || 'save-failed'
           wbSaveErrorRef.current = message.slice(0, 200)
-          wbDirtyRef.current = true
-          if (code === 'conflict') {
-            wbSetStatus('script', 'conflict')
-            wbSetStatus('prompt', 'conflict')
-            say('分镜已被其他写入修改：保留本地草稿，请刷新合并或重试')
-          } else {
-            wbSetStatus('script', 'failed')
-            wbSetStatus('prompt', 'failed')
-            say('保存失败：' + wbSaveErrorRef.current + '（草稿保留，可重试）')
+          if (textField) {
+            wbDirtyRef.current = true
+            if (code === 'conflict') {
+              wbSetStatus(statusKey, 'conflict')
+              say('分镜已被其他写入修改：保留本地草稿，请刷新合并或重试')
+            } else {
+              wbSetStatus(statusKey, 'failed')
+              say('保存失败：' + wbSaveErrorRef.current + '（草稿保留，可重试）')
+            }
           }
           return false
         }
@@ -14438,7 +14449,19 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         wbSaveChainRef.current = next.then(() => true, () => true)
         return next
       }
-      const wbStagingImageOf = (shot) => shot && typeof shot.stagingImage === 'string' ? shot.stagingImage.trim() : ''
+      const wbReferenceImagesArrayOf = (shot) => Array.isArray(shot && shot.referenceImages) ? shot.referenceImages.map((item) => String(item || '').trim()).filter(Boolean) : []
+      const wbReferenceImagesOf = (shot) => {
+        const list = wbReferenceImagesArrayOf(shot)
+        if (list.length) return Array.from(new Set(list))
+        const legacy = shot && typeof shot.stagingImage === 'string' ? shot.stagingImage.trim() : ''
+        return legacy ? [legacy] : []
+      }
+      const wbReferenceIsLegacyFirst = (shot) => wbReferenceImagesArrayOf(shot).length === 0 && Boolean(shot && typeof shot.stagingImage === 'string' && shot.stagingImage.trim())
+      const wbWithReferenceImages = (shot, refs) => {
+        const next = { ...shot, referenceImages: Array.isArray(refs) ? refs.slice() : [] }
+        delete next.stagingImage
+        return next
+      }
       const wbNextShotNumber = () => {
         const numbers = (Array.isArray(shots) ? shots : []).map((shot) => {
           const match = String((shot && shot.shotNumber) || '').match(/(\d+)(?!.*\d)/)
@@ -14464,128 +14487,97 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           reader.readAsDataURL(file)
         } catch (error) { reject(error) }
       })
-      const wbSaveStagingImage = async (relativePath, previewSrc) => {
+      const wbSaveReferenceImages = async (refs, operation) => {
         const shot = shots[wbShotIndex]
-        if (!shot) return false
+        if (!shot) return { ok: false, error: '请先选择镜头' }
         const previousShots = wbShotsRef.current || shots
-        const previousSrc = wbStagingSrc
-        const nextShots = previousShots.map((item, index) => index === wbShotIndex ? { ...item, stagingImage: relativePath } : item)
+        const nextShots = previousShots.map((item, index) => index === wbShotIndex ? wbWithReferenceImages(item, refs) : item)
         setWbStagingBusy(true)
         setWbStagingError('')
         setShots(nextShots)
         wbShotsRef.current = nextShots
-        if (previewSrc) { setWbStagingSrc(previewSrc); setWbStagingSrcState('ready') }
         markDirty('storyboard')
-        const result = await wbSaveWithConflictMerge(nextShots, wbShotIndex, ['stagingImage'])
+        const result = await wbSaveWithConflictMerge(nextShots, wbShotIndex, ['referenceImages'], { referenceImages: operation || { added: [], removed: [] } })
         setWbStagingBusy(false)
         if (!result.ok) {
           if (result.code) wbSaveErrorCodeRef.current = result.code
           setShots(previousShots)
           wbShotsRef.current = previousShots
-          setWbStagingSrc(previousSrc)
-          setWbStagingError('站位图保存失败：' + (result.error || wbSaveErrorRef.current || '保存失败') + '；旧图已保留')
-          return false
+          const message = '参考图保存失败：' + (result.error || wbSaveErrorRef.current || '保存失败') + '；已恢复原参考图'
+          setWbStagingError(message)
+          return { ok: false, error: message }
         }
         setWbStagingError('')
-        if (result.merged) say('站位图已保存（已合并最新分镜）')
-        return true
+        if (result.merged) say('参考图已保存（已合并最新分镜）')
+        return { ok: true, merged: Boolean(result.merged) }
       }
-      const wbOnStagingFile = async (event) => {
+      const wbOnReferenceFiles = async (event) => {
         const input = event && event.target
-        const file = input && input.files && input.files[0]
+        const files = input && input.files ? Array.from(input.files) : []
         if (input) input.value = ''
-        if (!file) return
+        if (!files.length) return
+        const shot = (wbShotsRef.current || shots)[wbShotIndex] || shots[wbShotIndex]
+        if (!shot) { setWbStagingError('请先选择镜头'); return }
+        if (wbStagingBusy) return
         const allowed = ['image/png', 'image/jpeg', 'image/webp']
-        const name = String(file.name || '')
-        const byExt = /\.(png|jpe?g|webp)$/i.test(name)
-        if (!allowed.includes(String(file.type || '').toLowerCase()) && !byExt) { setWbStagingError('仅支持 PNG / JPG / WebP 照片'); return }
-        if (Number(file.size) > 8 * 1024 * 1024) { setWbStagingError('图片大小不能超过 8MB'); return }
-        const shot = shots[wbShotIndex]
-        if (!shot || wbStagingBusy) return
+        const baseRefs = wbReferenceImagesOf(shot)
+        const added = []
+        const errors = []
         setWbStagingBusy(true)
         setWbStagingError('')
         try {
-          const base64 = await wbReadFileBase64(file)
-          const mime = String(file.type || 'image/png').toLowerCase()
-          const previewSrc = 'data:' + (mime || 'image/png') + ';base64,' + base64
-          setWbStagingSrc(previewSrc)
-          const payload = {
-            title: openTitle,
-            episode: episodeNoOf(episodeOrder),
-            shotKey: wbShotNameOf(shot, wbShotIndex),
-            shotNumber: String(shot.shotNumber || ''),
-            filename: name,
-            mime: mime,
-            bytes: base64,
-          }
-          let result
-          try {
-            result = await api('media-upload', payload)
-          } catch (uploadError) {
-            const code = String((uploadError && uploadError.code) || '')
-            if (code === 'exists' || code === 'conflict' || code === 'file-exists') {
-              const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
-                ? window.confirm('该镜头已有站位图，是否覆盖？')
-                : false
-              if (!confirmed) { setWbStagingError('已取消替换，旧图保留'); return }
-              result = await api('media-upload', { ...payload, overwrite: true })
-            } else {
-              throw uploadError
+          for (const file of files) {
+            const name = String(file && file.name || '图片')
+            if (baseRefs.length + added.length >= 20) { errors.push(name + '：已达每镜 20 张上限'); continue }
+            const byExt = /\.(png|jpe?g|webp)$/i.test(name)
+            if (!allowed.includes(String(file.type || '').toLowerCase()) && !byExt) { errors.push(name + '：仅支持 PNG / JPG / WebP'); continue }
+            if (Number(file.size) > 30 * 1024 * 1024) { errors.push(name + '：图片大小不能超过 30MB'); continue }
+            try {
+              const base64 = await wbReadFileBase64(file)
+              const mime = String(file.type || 'image/png').toLowerCase()
+              const payload = { title: openTitle, episode: episodeNoOf(episodeOrder), shotKey: wbShotNameOf(shot, wbShotIndex), shotNumber: String(shot.shotNumber || ''), filename: name, mime: mime, bytes: base64, purpose: 'reference' }
+              const result = await api('media-upload', payload)
+              const relativePath = String((result && (result.relPath || result.path || result.referenceImage)) || '').trim()
+              if (!relativePath) throw new Error('上传未返回相对路径')
+              if (!baseRefs.includes(relativePath) && !added.includes(relativePath)) added.push(relativePath)
+            } catch (error) {
+              const code = String((error && error.code) || '')
+              const message = code === 'unsupported' ? '当前宿主尚未提供参考图上传能力' : (code === 'too-large' ? '图片大小不能超过 30MB' : (code === 'forbidden' ? '无权限写入该项目素材目录' : String((error && error.message) || '上传失败')))
+              errors.push(name + '：' + message)
             }
           }
-          const relativePath = String((result && (result.relPath || result.path || result.stagingImage)) || '')
-          if (!relativePath) throw new Error('上传未返回相对路径')
-          const saved = await wbSaveStagingImage(relativePath, previewSrc)
-          if (saved) say('站位图已保存')
-        } catch (error) {
-          const code = String((error && error.code) || '')
-          const message = code === 'unsupported'
-            ? '当前宿主尚未提供站位图上传能力'
-            : code === 'too-large'
-              ? '图片大小不能超过 8MB'
-              : code === 'forbidden'
-                ? '无权限写入该项目素材目录'
-                : ('站位图上传失败：' + ((error && error.message) || '请重试'))
-          setWbStagingError(message)
-          say(message)
+          if (added.length) {
+            const saved = await wbSaveReferenceImages(baseRefs.concat(added), { added: added.slice(), removed: [] })
+            if (!saved.ok) errors.push(saved.error)
+            else say('已添加 ' + added.length + ' 张参考图')
+          }
         } finally {
           setWbStagingBusy(false)
         }
-      }
-      const wbRemoveStagingImage = async () => {
-        const shot = shots[wbShotIndex]
-        if (!shot || wbStagingBusy || !wbStagingImageOf(shot)) return
-        const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
-          ? window.confirm('移除本镜站位图？文件可能保留在项目素材目录。')
-          : false
-        if (!confirmed) return
-        const previousShots = wbShotsRef.current || shots
-        const previousSrc = wbStagingSrc
-        const nextShots = previousShots.map((item, index) => index === wbShotIndex ? { ...item, stagingImage: '' } : item)
-        setWbStagingBusy(true)
-        setWbStagingError('')
-        setShots(nextShots)
-        wbShotsRef.current = nextShots
-        setWbStagingSrc('')
-        setWbStagingSrcState('idle')
-        markDirty('storyboard')
-        const ok = await wbSaveNow(nextShots)
-        setWbStagingBusy(false)
-        if (!ok) {
-          setShots(previousShots)
-          wbShotsRef.current = previousShots
-          setWbStagingSrc(previousSrc)
-          setWbStagingError('移除失败，旧图已保留；可重试')
-          return
+        if (errors.length) {
+          const text = '参考图上传失败：' + errors.join('；') + '。可重新选择文件重试。'
+          setWbStagingError(text)
+          say(text)
         }
-        say('已移除本镜站位图')
       }
-      const wbOpenStagingPreview = (event) => {
+      const wbRemoveReferenceImage = async (relativePath) => {
+        const shot = (wbShotsRef.current || shots)[wbShotIndex] || shots[wbShotIndex]
+        if (!shot || wbStagingBusy) return
+        const refs = wbReferenceImagesOf(shot)
+        if (!refs.includes(relativePath)) return
+        const result = await wbSaveReferenceImages(refs.filter((item) => item !== relativePath), { added: [], removed: [relativePath] })
+        if (!result.ok) return
+        if (wbReferencePreviewPath === relativePath) { setWbStagingPreview(false); setWbReferencePreviewPath('') }
+        say('已移除参考图')
+      }
+      const wbOpenReferencePreview = (event, path) => {
         try { wbStagingPreviewTriggerRef.current = (event && event.currentTarget) || null } catch (error) { wbStagingPreviewTriggerRef.current = null }
+        setWbReferencePreviewPath(String(path || ''))
         setWbStagingPreview(true)
       }
       const wbCloseStagingPreview = () => {
         setWbStagingPreview(false)
+        setWbReferencePreviewPath('')
         const trigger = wbStagingPreviewTriggerRef.current
         if (trigger && typeof trigger.focus === 'function') setTimeout(() => { try { trigger.focus() } catch (error) { /* 忽略 */ } }, 0)
       }
@@ -14680,19 +14672,23 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       React.useEffect(() => {
         if (!openTitle) return undefined
         const shot = shots[wbShotIndex]
-        const path = wbStagingImageOf(shot)
-        if (!path) { setWbStagingSrc(''); setWbStagingSrcState('idle'); return undefined }
+        const paths = wbReferenceImagesOf(shot)
         let alive = true
-        setWbStagingSrcState('loading')
-        withMediaReadTimeout(api('media-read',  { title: openTitle, path: path })).then((result) => {
-          if (!alive) return
-          const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
-          const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
-          const mime = /^[a-z]+\/[a-z0-9.+-]+$/i.test(rawMime) ? rawMime : 'image/png'
-          if (!base64) throw new Error('empty')
-          setWbStagingSrc('data:' + mime + ';base64,' + base64)
-          setWbStagingSrcState('ready')
-        }).catch(() => { if (alive) { setWbStagingSrc(''); setWbStagingSrcState('error') } })
+        for (const path of paths) {
+          setWbReferencePreviews((prev) => {
+            const hit = prev[path]
+            if (hit && (hit.state === 'ready' || hit.state === 'loading')) return prev
+            return { ...prev, [path]: { state: 'loading' } }
+          })
+          withMediaReadTimeout(api('media-read', { title: openTitle, path: path })).then((result) => {
+            if (!alive) return
+            const base64 = result && typeof result.base64 === 'string' ? result.base64 : ''
+            const rawMime = result && typeof result.mime === 'string' ? result.mime.trim() : ''
+            const mime = /^[a-z]+\/[a-z0-9.+-]+$/i.test(rawMime) ? rawMime : 'image/png'
+            if (!base64) throw new Error('empty')
+            setWbReferencePreviews((prev) => ({ ...prev, [path]: { state: 'ready', url: 'data:' + mime + ';base64,' + base64 } }))
+          }).catch(() => { if (alive) setWbReferencePreviews((prev) => ({ ...prev, [path]: { state: 'error' } })) })
+        }
         return () => { alive = false }
       }, [openTitle, episodeOrder, wbShotIndex, shots])
       React.useEffect(() => {
@@ -14733,38 +14729,25 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         return () => window.removeEventListener('keydown', onKey)
       }, [wbStagingPreview])
 
-      const wbReloadLatest = async () => {
+      const wbReloadLatest = async (textField) => {
         try {
           await loadShots(episodeOrder)
-          wbDirtyRef.current = true
-          wbSetStatus('script', 'editing')
-          wbSetStatus('prompt', 'editing')
+          if (textField === 'scriptExcerpt' || textField === 'videoPrompt') wbSetStatus(wbFieldStatusKey(textField), 'editing')
           say('已载入最新分镜，本地修改保留；请确认后重试保存')
         } catch (error) {
           say('载入最新分镜失败：' + ((error && error.message) || '未知错误'))
         }
       }
-      const wbFlush = async () => {
-        if (wbTimerRef.current) { clearTimeout(wbTimerRef.current); wbTimerRef.current = null }
-        const latestRevision = Number(wbDraftRevisionRef.current) || 0
-        const savedRevision = Number(wbSavedRevisionRef.current) || 0
-        if (wbDirtyRef.current || latestRevision > savedRevision) return wbSaveNow()
-        await (wbSaveChainRef.current && typeof wbSaveChainRef.current.then === 'function' ? wbSaveChainRef.current : Promise.resolve(true))
-        return true
+      const wbSaveTextField = async (textField) => {
+        if (textField !== 'scriptExcerpt' && textField !== 'videoPrompt') return false
+        return wbSaveNow(undefined, { textField: textField })
       }
-      const saveWbScript = async () => {
-        const ok = await wbSaveNow()
-        if (!ok) say('保存失败：' + (wbSaveErrorRef.current || '请重试') + '（草稿保留）')
-        else if (wbDraftRevisionRef.current === wbSavedRevisionRef.current) say('剧本摘录已保存')
-        return ok
-      }
+      const saveWbScript = () => wbSaveTextField('scriptExcerpt')
+      const saveWbPrompt = () => wbSaveTextField('videoPrompt')
       wbDraftRef.current = wbDraft
       wbShotsRef.current = shots
-      wbFlushRef.current = wbFlush
-      wbSaveRef.current = wbSaveNow
-      const wbSelectShot = async (index) => {
+      const wbSelectShot = (index) => {
         if (index === wbShotIndex) return
-        await wbFlush().catch(() => false)
         setWbShotIndex(index)
       }
       const wbAllAssets = () => (Array.isArray(assets) ? assets : []).filter((asset) => asset && String(asset.id || '').trim())
@@ -15977,7 +15960,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
       }, [wbVscOpen])
 
       // v0.16.358：409 冲突时自动读取最新分镜，仅把本次目标镜的指定字段合并后重试一次
-      const wbSaveWithConflictMerge = async (desiredShots, shotIndex, fields) => {
+      const wbSaveWithConflictMerge = async (desiredShots, shotIndex, fields, options) => {
         const first = await wbSaveNow(desiredShots)
         if (first) return { ok: true, merged: false, error: '' }
         const firstCode = String(wbSaveErrorCodeRef.current || '')
@@ -16007,8 +15990,17 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         if (latestIndex < 0) return { ok: false, merged: false, error: '当前镜头在最新分镜中已不存在，未写入；请刷新后重试' }
         const merged = latestShots.slice()
         const patch = {}
+        let clearLegacyStaging = false
         for (const field of fields) {
-          if (field === 'assetStateBindings') {
+          if (field === 'referenceImages') {
+            const operation = options && options.referenceImages && typeof options.referenceImages === 'object' ? options.referenceImages : {}
+            const base = wbReferenceImagesOf(merged[latestIndex])
+            let next = base.slice()
+            for (const item of (Array.isArray(operation.added) ? operation.added : [])) { const p = String(item || '').trim(); if (p && !next.includes(p)) next.push(p) }
+            for (const item of (Array.isArray(operation.removed) ? operation.removed : [])) { const p = String(item || '').trim(); next = next.filter((entry) => entry !== p) }
+            patch[field] = Array.from(new Set(next))
+            clearLegacyStaging = true
+          } else if (field === 'assetStateBindings') {
             if (Object.prototype.hasOwnProperty.call(wanted, 'assetStateBindings')) patch[field] = Array.isArray(wanted.assetStateBindings) ? wanted.assetStateBindings.map((row) => ({ ...row })) : undefined
           } else if (field === 'assetIds') {
             patch[field] = Array.isArray(wanted.assetIds) ? wanted.assetIds.slice() : []
@@ -16017,6 +16009,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
           }
         }
         merged[latestIndex] = { ...merged[latestIndex], ...patch }
+        if (clearLegacyStaging) delete merged[latestIndex].stagingImage
         if (Object.prototype.hasOwnProperty.call(patch, 'assetStateBindings') && patch.assetStateBindings === undefined) delete merged[latestIndex].assetStateBindings
         if (title !== String(openTitle || '') || target !== episodeNoOf(episodeOrder) || loadedShotsOrder !== target) return { ok: false, merged: false, error: '分镜集数已变化，已取消自动合并写入' }
         setShots(merged)
@@ -16203,6 +16196,7 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         wbDraftRef.current = {}
         wbDraftRevisionRef.current = 0
         wbSavedRevisionRef.current = 0
+        wbFieldRevisionRef.current = { scriptExcerpt: 0, videoPrompt: 0 }
         wbDirtyRef.current = false
         wbSetStatus('script', 'idle')
         wbSetStatus('prompt', 'idle')
@@ -16222,10 +16216,6 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
         return undefined
       }, [tab, openTitle, assets.length])
       React.useEffect(() => {
-        if (tab === 'storyboard') wbFlushRef.current = wbFlush
-        return () => { if (wbFlushRef.current) wbFlushRef.current().catch(() => {}) }
-      }, [tab])
-      React.useEffect(() => {
         if (!openTitle) return undefined
         try {
           if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -16233,12 +16223,18 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
             if (raw) {
               const parsed = JSON.parse(raw)
               if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length) {
-                setWbDraft(parsed)
-                wbDraftRef.current = parsed
-                wbDraftRevisionRef.current += 1
-                wbDirtyRef.current = true
-                wbSetStatus('script', 'editing')
-                wbSetStatus('prompt', 'editing')
+                const rows = Object.values(parsed).filter((entry) => entry && typeof entry === 'object')
+                const hasScript = rows.some((entry) => typeof entry.scriptExcerpt === 'string')
+                const hasPrompt = rows.some((entry) => typeof entry.videoPrompt === 'string')
+                if (hasScript || hasPrompt) {
+                  setWbDraft(parsed)
+                  wbDraftRef.current = parsed
+                  wbDraftRevisionRef.current += 1
+                  wbFieldRevisionRef.current = { scriptExcerpt: hasScript ? 1 : 0, videoPrompt: hasPrompt ? 1 : 0 }
+                  if (hasScript) wbSetStatus('script', 'editing')
+                  if (hasPrompt) wbSetStatus('prompt', 'editing')
+                  wbDirtyRef.current = false
+                }
               }
             }
           }
@@ -16681,42 +16677,48 @@ dialog.ad-modal-backdrop[data-asset-chip-lightbox='true']::backdrop{background:c
                       h('button', { type: 'button', className: 'ad-wb-asset-add', 'data-wb-asset-add': 'true', disabled: wbAssetSaving, onClick: (event) => { wbOpenAssetPicker(event) } }, wbAssetSaving ? '保存中…' : '+ 添加资产')),
                     wbAssetError && !wbAssetPickerOpen ? h('div', { className: 'ad-wb-asset-error', role: 'alert', 'data-wb-asset-error': 'true' }, wbAssetError) : null)),
                 h('div', { className: 'ad-wb-panel ad-wb-staging', 'data-wb-staging': 'true' },
-                  h('div', { className: 'ad-wb-headrow' }, h('span', { className: 't' }, '人物站位图'), h('span', { className: 'sub' }, wbShotNameOf(current || {}, wbShotIndex))),
+                  h('div', { className: 'ad-wb-headrow' }, h('span', { className: 't' }, '参考图'), h('span', { className: 'sub' }, wbShotNameOf(current || {}, wbShotIndex) + ' · ' + wbReferenceImagesOf(current).length + ' 张')),
                   (() => {
-                    const stagingPath = wbStagingImageOf(current)
-                    if (!stagingPath || wbStagingSrcState === 'error') {
-                      return h('div', { className: 'ad-wb-staging-empty', 'data-wb-staging-empty': 'true' },
-                        h('span', null, stagingPath ? '图片未找到' : '暂无人物站位图'),
-                        h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-staging-upload': 'true', disabled: wbStagingBusy || !current, onClick: () => { const input = wbStagingFileRef.current; if (input) input.click() } }, wbStagingBusy ? '上传中…' : (stagingPath ? '重新上传' : '上传站位图')),
-                        h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp', ref: wbStagingFileRef, style: { display: 'none' }, 'data-wb-staging-file': 'true', onChange: (event) => { wbOnStagingFile(event) } }))
-                    }
+                    const refs = wbReferenceImagesOf(current)
+                    const legacyFirst = wbReferenceIsLegacyFirst(current)
                     return h('div', null,
-                      h('button', { type: 'button', className: 'ad-wb-staging-img', 'data-wb-staging-preview': 'true', 'aria-label': '预览站位图', onClick: (event) => wbOpenStagingPreview(event), style: { padding: 0, border: '1px solid var(--ad-border)', background: 'var(--ad-subtle-bg)', cursor: 'zoom-in' } },
-                        wbStagingSrcState === 'loading' ? h('span', null, '载入中…') : h('img', { src: wbStagingSrc, alt: '当前镜头人物站位图' })),
-                      h('div', { className: 'ad-wb-staging-tools' },
-                        h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-staging-upload': 'true', disabled: wbStagingBusy, onClick: () => { const input = wbStagingFileRef.current; if (input) input.click() } }, wbStagingBusy ? '上传中…' : '替换'),
-                        h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-staging-remove': 'true', disabled: wbStagingBusy, onClick: () => { wbRemoveStagingImage() } }, '移除'),
-                        h('span', { className: 'ad-sub' }, '点击图片预览')),
-                      h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp', ref: wbStagingFileRef, style: { display: 'none' }, 'data-wb-staging-file': 'true', onChange: (event) => { wbOnStagingFile(event) } }))
+                      refs.length
+                        ? h('div', { className: 'ad-wb-reference-grid', 'data-wb-reference-grid': 'true', style: { display: 'flex', flexWrap: 'wrap', gap: 8 } },
+                            refs.map((path, index) => {
+                              const preview = wbReferencePreviews[path] || { state: 'idle' }
+                              return h('div', { key: path, 'data-wb-reference-item': path, style: { display: 'inline-flex', flexDirection: 'column', gap: 4, maxWidth: 140 } },
+                                h('button', { type: 'button', className: 'ad-wb-staging-img', 'data-wb-reference-preview': path, 'data-wb-staging-preview': 'true', 'aria-label': '预览参考图 ' + (index + 1), title: path, onClick: (event) => wbOpenReferencePreview(event, path), style: { padding: 0, border: '1px solid var(--ad-border)', background: 'var(--ad-subtle-bg)', cursor: 'zoom-in' } },
+                                  preview.state === 'ready' ? h('img', { src: preview.url, alt: '参考图 ' + (index + 1) }) : h('span', null, preview.state === 'loading' ? '载入中…' : (preview.state === 'error' ? '图片未找到' : '待载入'))),
+                                h('div', { className: 'ad-wb-staging-tools', style: { justifyContent: 'space-between' } },
+                                  legacyFirst && index === 0 ? h('span', { className: 'ad-sub', 'data-wb-reference-legacy': 'true' }, '旧站位图') : h('span', { className: 'ad-sub' }, '参考图 ' + (index + 1)),
+                                  h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-reference-remove': path, 'data-wb-staging-remove': 'true', 'aria-label': '移除参考图 ' + (index + 1), disabled: wbStagingBusy, onClick: (event) => { if (event && event.stopPropagation) event.stopPropagation(); wbRemoveReferenceImage(path).catch(() => {}) } }, '×')))
+                            }))
+                        : h('div', { className: 'ad-wb-staging-empty', 'data-wb-staging-empty': 'true' }, h('span', null, '暂无参考图')),
+                      h('div', { className: 'ad-wb-staging-tools', style: { marginTop: 8 } },
+                        h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-reference-add': 'true', 'data-wb-staging-upload': 'true', disabled: wbStagingBusy || !current || refs.length >= 20, onClick: () => { const input = wbStagingFileRef.current; if (input) input.click() } }, wbStagingBusy ? '上传中…' : '+ 添加参考图'),
+                        h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp', multiple: true, ref: wbStagingFileRef, style: { display: 'none' }, 'data-wb-reference-file': 'true', 'data-wb-staging-file': 'true', onChange: (event) => { wbOnReferenceFiles(event) } }),
+                        refs.length >= 20 ? h('span', { className: 'ad-sub' }, '已达每镜 20 张上限') : null)
+                    )
                   })(),
-                  h('div', { className: 'ad-sub', style: { marginTop: 4 } }, '每镜一张 · ≤8MB · PNG/JPG/WebP'),
+                  h('div', { className: 'ad-sub', style: { marginTop: 4 } }, '每镜多张 · 每张 ≤30MB · PNG/JPG/WebP（最多 20 张）'),
                   wbStagingError ? h('div', { className: 'ad-wb-staging-error', role: 'alert', 'data-wb-staging-error': 'true' }, wbStagingError) : null)))),
           h('div', { className: 'ad-wb-panel ad-wb-editor-panel', 'data-wb-script': 'true' },
             h('div', { className: 'ad-wb-headrow' },
               h('span', { className: 't' }, '剧本原文'),
               h('span', { className: 'sub' }, wbShotNameOf(current || {}, wbShotIndex) + ' · 当前镜摘录'),
-              h('span', { className: 'right' }, wbSaveNode('script'), h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-save-button': 'true', disabled: wbSaveBusy, title: '立即保存当前集剧本摘录（与自动保存同一队列）', onClick: () => { saveWbScript().catch(() => {}) } }, wbSaveBusy ? '保存中…' : '保存'), h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-extract-btn': 'true', ref: (node) => { if (node) wbExtractTriggerRef.current = node }, onClick: (event) => wbOpenExtract(event) }, '剧本摘取'))),
+              h('span', { className: 'right' }, wbSaveNode('script'), h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-save-button': 'true', disabled: wbSaveBusy || !wbDraftFieldHas('scriptExcerpt'), title: '保存当前镜剧本原文（仅写 scriptExcerpt）', onClick: () => { saveWbScript().catch(() => {}) } }, wbSaveBusy ? '保存中…' : '保存'), h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-extract-btn': 'true', ref: (node) => { if (node) wbExtractTriggerRef.current = node }, onClick: (event) => wbOpenExtract(event) }, '剧本摘取'))),
             h('textarea', {
               className: 'ad-wb-editor',
               'data-wb-script-editor': 'true',
               'aria-label': '剧本原文（可编辑）',
               value: wbScriptOf(current || {}, wbShotIndex),
               onChange: (event) => wbEditField('scriptExcerpt', event.target.value),
-              onBlur: () => { wbFlush().catch(() => {}) },
+              
             }),
-            h('div', { className: 'ad-wb-meta' }, h('span', null, '每镜头一份 · 自动保存'), h('span', { className: 'right' }, String(wbScriptOf(current || {}, wbShotIndex).length) + ' 字'))),
+            h('div', { className: 'ad-wb-meta' }, h('span', null, '每镜头一份 · 修改后点击「保存」生效'), h('span', { className: 'right' }, String(wbScriptOf(current || {}, wbShotIndex).length) + ' 字'))),
           h('div', { className: 'ad-wb-panel ad-wb-editor-panel ad-wb-prompt', 'data-wb-prompt': 'true' },
             h('div', { className: 'ad-wb-headrow' }, h('span', { className: 't' }, '视频提示词'), h('span', { className: 'sub' }, wbShotNameOf(current || {}, wbShotIndex) + ' · 当前镜'), h('span', { className: 'right' }, wbSaveNode('prompt'),
+                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-prompt-save-button': 'true', disabled: wbSaveBusy || !wbDraftFieldHas('videoPrompt'), title: '保存当前镜视频提示词（仅写 videoPrompt）', onClick: () => { saveWbPrompt().catch(() => {}) } }, wbSaveBusy ? '保存中…' : '保存'),
                 h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-gen-prompt': 'true', ref: wbGenTriggerRef, disabled: !current || wbGenStatus === 'sending' || (wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000), title: '使用 storyboard-seedance 生成当前镜分镜提示词', onClick: wbGenOpenPreview }, wbGenStatus === 'sending' ? '发送中…' : wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? '已发送' : wbGenStatus === 'error' ? '重试生成分镜提示词' : '生成分镜提示词'),
 wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { className: 'ad-wb-gen-status' }, '已发送，请到项目会话查看回复') : null,
                 wbGenStatus === 'error' && wbGenError ? h('span', { className: 'ad-wb-gen-status', 'data-error': 'true', title: wbGenError }, wbGenError) : null,
@@ -16734,16 +16736,17 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
               'aria-label': '视频提示词（可编辑）',
               value: wbPromptOf(current || {}, wbShotIndex),
               onChange: (event) => wbEditField('videoPrompt', event.target.value),
-              onBlur: () => { wbFlush().catch(() => {}) },
+              
             }),
-            h('div', { className: 'ad-wb-meta' }, h('span', null, '自动保存到本镜分镜'), h('span', { className: 'right' }, String(wbPromptOf(current || {}, wbShotIndex).length) + ' 字'))),
-          wbPromptExpanded ? h('div', { className: 'ad-wb-backdrop', 'data-wb-prompt-modal': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) { wbFlush().catch(() => {}); setWbPromptExpanded(false) } } },
+            h('div', { className: 'ad-wb-meta' }, h('span', null, '修改后点击「保存」生效'), h('span', { className: 'right' }, String(wbPromptOf(current || {}, wbShotIndex).length) + ' 字'))),
+          wbPromptExpanded ? h('div', { className: 'ad-wb-backdrop', 'data-wb-prompt-modal': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) { setWbPromptExpanded(false) } } },
             h('div', { className: 'ad-wb-vsc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '放大编辑视频提示词', style: { width: 'min(1200px, 94vw)', maxHeight: '92vh' } },
               h('div', { className: 'ad-wb-vsc-head' }, h('span', null, '视频提示词 · ' + wbShotNameOf((shots[wbShotIndex] || {}), wbShotIndex)), h('span', { className: 'sub' }, '第' + String(episodeOrder || 1).padStart(3, '0') + '集 · 放大编辑'),
-                h('button', { type: 'button', 'data-wb-prompt-modal-close': 'true', 'aria-label': '关闭', onClick: () => { wbFlush().catch(() => {}); setWbPromptExpanded(false) } }, '×')),
+                h('button', { type: 'button', className: 'ad-btn ad-sm', 'data-wb-prompt-expanded-save': 'true', disabled: wbSaveBusy || !wbDraftFieldHas('videoPrompt'), onClick: () => { saveWbPrompt().catch(() => {}) } }, wbSaveBusy ? '保存中…' : '保存'),
+                h('button', { type: 'button', 'data-wb-prompt-modal-close': 'true', 'aria-label': '关闭', onClick: () => { setWbPromptExpanded(false) } }, '×')),
               h('div', { style: { padding: 12, display: 'flex', flexDirection: 'column', gap: 8 } },
-                h('textarea', { className: 'ad-wb-editor', 'data-wb-prompt-expanded-editor': 'true', 'aria-label': '视频提示词（放大编辑）', style: { minHeight: '62vh', fontSize: 14, lineHeight: 1.7 }, value: wbPromptOf(current || {}, wbShotIndex), onChange: (event) => wbEditField('videoPrompt', event.target.value), onBlur: () => { wbFlush().catch(() => {}) } }),
-                h('div', { className: 'ad-wb-meta' }, h('span', null, '自动保存到本镜分镜（Esc 关闭）'), h('span', { className: 'right' }, String(wbPromptOf(current || {}, wbShotIndex).length) + ' 字'))))) : null,
+                h('textarea', { className: 'ad-wb-editor', 'data-wb-prompt-expanded-editor': 'true', 'aria-label': '视频提示词（放大编辑）', style: { minHeight: '62vh', fontSize: 14, lineHeight: 1.7 }, value: wbPromptOf(current || {}, wbShotIndex), onChange: (event) => wbEditField('videoPrompt', event.target.value) }),
+                h('div', { className: 'ad-wb-meta' }, h('span', null, '修改后点击「保存」生效（Esc 关闭）'), h('span', { className: 'right' }, String(wbPromptOf(current || {}, wbShotIndex).length) + ' 字'))))) : null,
           wbVscOpen ? h('div', { className: 'ad-wb-backdrop', 'data-wb-vsc-modal': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) wbVscCloseModal() } },
             h('div', { className: 'ad-wb-vsc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'VSC 简报', ref: wbVscDialogRef },
               h('div', { className: 'ad-wb-vsc-head' }, h('span', null, 'VSC 简报 · ' + wbShotNameOf((shots[wbShotIndex] || {}), wbShotIndex)), h('span', { className: 'sub' }, '第' + String(episodeOrder || 1).padStart(3, '0') + '集 · 只读' + (Number(analysisOverlay && analysisOverlay.version) ? (' · v' + Number(analysisOverlay.version)) : '')), h('span', { className: 'sub', 'data-wb-vsc-updated': wbVscUpdatedAt || 'none' }, wbVscUpdatedAt ? ('已更新 ' + wbVscUpdatedAt) : ''), h('button', { type: 'button', ref: wbVscCloseRef, 'data-wb-vsc-close': 'true', 'aria-label': '关闭 VSC 简报', onClick: wbVscCloseModal }, '×')),
@@ -16833,14 +16836,14 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
               h('div', { className: 'ad-wb-confirm-body', id: 'wb-delete-desc' },
                 h('div', null, '删除分镜 ' + wbShotNameOf((shots[wbShotIndex] || {}), wbShotIndex) + '？'),
                 h('div', { className: 'warn' }, '此操作不可撤销。'),
-                h('div', { className: 'ad-sub', style: { marginTop: 4 } }, '站位图字段会清空，图片文件保留在素材目录。')),
+                h('div', { className: 'ad-sub', style: { marginTop: 4 } }, '参考图字段会清空，图片文件保留在素材目录。')),
               h('div', { className: 'ad-wb-confirm-actions' },
                 h('button', { type: 'button', className: 'ad-btn', ref: wbDeleteCancelRef, disabled: wbDeleteBusy, 'data-wb-delete-cancel': 'true', onClick: wbCancelDelete }, '取消'),
                 h('button', { type: 'button', className: 'ad-btn ad-wb-danger-btn', 'data-wb-delete-confirm-btn': 'true', disabled: wbDeleteBusy, onClick: () => { wbDeleteShot() } }, wbDeleteBusy ? '删除中…' : '删除')))) : null,
           wbStagingPreview ? h('div', { className: 'ad-wb-backdrop', 'data-wb-staging-preview-overlay': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) wbCloseStagingPreview() } },
-            h('div', { className: 'ad-wb-preview', role: 'dialog', 'aria-modal': 'true', 'aria-label': '人物站位图预览' },
-              h('div', { className: 'ad-wb-preview-head' }, h('span', null, '人物站位图 · ' + wbShotNameOf(shots[wbShotIndex] || {}, wbShotIndex)), h('button', { type: 'button', className: 'ad-btn ad-sm', ref: wbStagingPreviewCloseRef, onClick: wbCloseStagingPreview }, '关闭')),
-              h('div', { style: { padding: 10, overflow: 'auto' } }, h('img', { src: wbStagingSrc, alt: '人物站位图预览' })))) : null,
+            h('div', { className: 'ad-wb-preview', role: 'dialog', 'aria-modal': 'true', 'aria-label': '参考图预览' },
+              h('div', { className: 'ad-wb-preview-head' }, h('span', null, '参考图 · ' + wbShotNameOf(shots[wbShotIndex] || {}, wbShotIndex)), h('button', { type: 'button', className: 'ad-btn ad-sm', ref: wbStagingPreviewCloseRef, onClick: wbCloseStagingPreview }, '关闭')),
+              h('div', { style: { padding: 10, overflow: 'auto' } }, h('img', { src: ((wbReferencePreviews[wbReferencePreviewPath] || {}).url) || '', alt: '参考图预览' })))) : null,
           wbExtractOpen ? h('div', { className: 'ad-wb-backdrop', 'data-wb-extract': 'true', onMouseDown: (event) => { if (event.target === event.currentTarget) wbCloseExtract() } },
             h('div', { className: 'ad-wb-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '剧本摘取', ref: wbModalRef },
               h('div', { className: 'ad-wb-modal-head' },
@@ -19954,7 +19957,7 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         world: saveWorld,
         memory: saveMemory,
         episode: saveEpisode,
-        storyboard: () => (wbSaveRef.current ? wbSaveRef.current() : saveShots()),
+        storyboard: () => { say('分镜文本请点击剧本原文或视频提示词的「保存」按钮'); return Promise.resolve(true) },
       }
 
       // 「保存并离开」：先保存全部脏 scope（文档 + 7 页签），任一失败则留在原处（错误/守卫提示由各自保存函数负责）
@@ -29041,17 +29044,28 @@ wbGenStatus === 'sent' && Date.now() - wbGenSentAt < 5000 ? h('span', { classNam
         // v0.16.50 D-0011：条件注入 sessions/uiSession/remote（不可用→直连禁用，插件照常加载；出口 inject 保持 ['slots']）
         try {
           if (typeof ctx.inject === 'function') {
-            ctx.inject(['sessions', 'uiSession', 'remote', 'remote.session'], (scope) => {
+            // v0.17.0：DSH 0.4 起 Cordis 关联服务键使用 `:`（remote:session）；保留旧 `.` 仅作运行时 fallback。
+            ctx.inject(['sessions', 'uiSession', 'remote', 'remote:session'], (scope) => {
               const getService = (name) => {
-                try {
-                  if (scope && scope[name]) return scope[name]
-                  if (typeof scope.get === 'function') return scope.get(name)
-                  if (typeof ctx.get === 'function') return ctx.get(name)
-                } catch (error) { /* 忽略 */ }
+                const keys = name === 'remote:session' ? ['remote:session', 'remote.session'] : [name]
+                for (const key of keys) {
+                  try {
+                    if (scope && scope[key]) return scope[key]
+                    if (key === 'remote:session' && scope && scope.remote && scope.remote.session) return scope.remote.session
+                    if (typeof scope.get === 'function') {
+                      const value = scope.get(key)
+                      if (value) return value
+                    }
+                    if (typeof ctx.get === 'function') {
+                      const value = ctx.get(key)
+                      if (value) return value
+                    }
+                  } catch (error) { /* 忽略 */ }
+                }
                 return null
               }
               const remote = getService('remote')
-              const remoteSession = getService('remote.session')
+              const remoteSession = getService('remote:session')
               let remoteFacade = null
               if (remoteSession && typeof remoteSession === 'object') remoteFacade = { session: remoteSession }
               else if (remote && typeof remote === 'object') {

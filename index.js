@@ -422,11 +422,11 @@ function fail(status, code, error) {
 
 /** v0.15.11（task-134 / IMP-H）：assets-import 请求体上限 70MB（50MB 文件 base64 约 66.7M 字符 + JSON 余量）。 */
 const IMPORT_REQUEST_MAX_BYTES = 70 * 1024 * 1024
-/** v0.16.355：media-upload 请求体上限 32MB（20MB 图片 base64 约 28M 字符 + JSON 余量）。 */
-const MEDIA_UPLOAD_REQUEST_MAX_BYTES = 32 * 1024 * 1024
+/** v0.16.375：media-upload 请求体上限 48MB（参考图 30MB base64 约 40M + JSON 余量；其它上传业务上限不变）。 */
+const MEDIA_UPLOAD_REQUEST_MAX_BYTES = 48 * 1024 * 1024
 
-function requestTooLargeError() {
-  const error = new Error('请求体过大（上限约 70MB）')
+function requestTooLargeError(maxBytes = IMPORT_REQUEST_MAX_BYTES) {
+  const error = new Error(`请求体过大（上限约 ${Math.round(maxBytes / (1024 * 1024))}MB）`)
   error.code = 'too-large'
   return error
 }
@@ -434,7 +434,7 @@ function requestTooLargeError() {
 /** 受限读取：Content-Length 预检 + 流式累计上限（仅 assets-import 使用；其它方法保持原路径）。 */
 async function readTextCapped(request, maxBytes) {
   const lengthHeader = request.headers.get('content-length')
-  if (lengthHeader && Number(lengthHeader) > maxBytes) throw requestTooLargeError()
+  if (lengthHeader && Number(lengthHeader) > maxBytes) throw requestTooLargeError(maxBytes)
   if (request.body) {
     const reader = request.body.getReader()
     const chunks = []
@@ -445,14 +445,14 @@ async function readTextCapped(request, maxBytes) {
       total += value ? value.byteLength : 0
       if (total > maxBytes) {
         try { await reader.cancel() } catch { /* ignore */ }
-        throw requestTooLargeError()
+        throw requestTooLargeError(maxBytes)
       }
       chunks.push(Buffer.from(value))
     }
     return Buffer.concat(chunks).toString('utf8')
   }
   const text = await request.text()
-  if (Buffer.byteLength(text, 'utf8') > maxBytes) throw requestTooLargeError()
+  if (Buffer.byteLength(text, 'utf8') > maxBytes) throw requestTooLargeError(maxBytes)
   return text
 }
 
@@ -504,10 +504,29 @@ async function resolveWorkspaceRoot(scope, input, config) {
     } catch {
       records = []
     }
+    const environmentDirectoryOf = (record) => {
+      try {
+        if (!record || !record.defaultEnvironmentId) return null
+        const environments = registry.environments
+        if (!environments || typeof environments.mainDirectory !== 'function') return null
+        const directory = environments.mainDirectory(record.defaultEnvironmentId)
+        return typeof directory === 'string' && path.isAbsolute(directory) ? directory : null
+      } catch {
+        return null
+      }
+    }
     for (const record of records) {
+      // DSH 0.4（workspace 存储 v3）：目录在默认环境里，Workspace.path 已移除。
+      // 先读默认环境主目录；再保留旧字段 fallback，兼容旧宿主/测试夹具。
+      const candidates = []
+      const environmentDirectory = environmentDirectoryOf(record)
+      if (environmentDirectory) candidates.push(environmentDirectory)
       for (const key of ['path', 'directory', 'dir', 'root', 'canonicalPath']) {
         const value = record ? record[key] : undefined
-        if (typeof value === 'string' && path.isAbsolute(value) && (await store.isDirectory(value))) {
+        if (typeof value === 'string' && path.isAbsolute(value)) candidates.push(value)
+      }
+      for (const value of candidates) {
+        if (await store.isDirectory(value)) {
           return { cwd: value, source: 'workspace-registry' }
         }
       }
@@ -1554,6 +1573,7 @@ async function dispatch(method, input, root, scope, context = {}) {
       // RC-29（v0.16.135 add-only）：purpose:'asset' 接受候选图 → 素材/短剧资产 + 原子绑定 card.media（内部 txn）。
       try {
         if (input && input.purpose === 'asset') return { ok: true, ...(await assetMedia.uploadAssetImage(root, input)) }
+        if (input && input.purpose === 'reference') return { ok: true, ...(await media.uploadReferenceImage(root, input)) }
         if (input && input.purpose === 'cover') {
           if (input.remove === true) return { ok: true, removed: (await media.removeProjectCover(root, input)).removed }
           return { ok: true, ...(await media.uploadProjectCover(root, input)) }

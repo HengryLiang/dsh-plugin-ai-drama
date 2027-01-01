@@ -173,6 +173,7 @@ user-invocable: true
 ## 单镜回填（v0.16.335）
 
 - 回填单镜：先 `drama_get_shot` 读全文 → `drama_upsert_shot` 写入；禁止用 write_content 整表改单镜、禁止手改 JSON/MD。
+- 参考图在 shot.referenceImages（数组）——按需读取分析，不按文件名猜分类。
 
 ## 分集剧本版本化（v0.16.363）
 

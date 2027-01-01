@@ -2,6 +2,32 @@
 
 本项目遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## 0.17.0 — 2027-01-01
+
+本地开发线同步（0.16.373 → 0.17.0）。本版发布时本地完整测试套件 **180 套件：179 通过 / 0 失败 / 1 显式跳过（exit 0）**。
+
+**兼容性（DSH 0.4）**
+
+- 适配 DSH **0.4.0-rc.1**：`engines.dsh` 与 DSH peer 范围改为 `>=0.4.0-rc.1 <0.5.0-0`；
+- Node `engines.node` 对齐 DSH 0.4 Host 要求：`^24.22.3 || ^26.13.1`；
+- Cordis 关联服务键改用 `remote:session`（`ctx.inject([... 'remote','remote:session'])`）；Workspace v3 `registry.environments.mainDirectory`（旧字段保留 fallback）；适配 0.4 transcript 的 `.ad-toolview` 宽度；
+- 新增 `test/dsh04-compat.mjs`（15 条兼容断言）。
+
+**分镜参考图（v0.16.374–375）**
+
+- 人物站位图 → 参考图；`shot.referenceImages` 多图（每镜 ≤20 张），`media-upload purpose:'reference'` 复用，旧 `stagingImage` 只读兼容；
+- 参考图单张上限 **30MB**（`media-read` 参考图 30MB / 其它 20MB；`media-upload` 请求体 48MB；旧 staging/封面仍 8MB）。
+
+**分镜文本显式保存（v0.16.376）**
+
+- 取消分镜文本自动保存（800ms 定时器 / 失焦 / 切换 / Ctrl+S 等）——仅点击「保存」写盘；
+- 剧本摘录与视频提示词独立保存；草稿仍保留在 sessionStorage。
+
+**质量**
+
+- 全量 180 套件 179 通过 / 0 失败 / 1 显式跳过（exit 0）。
+
+
 ## 0.16.373 — 2026-12-17
 
 本地开发线同步（0.16.319 → 0.16.373）。本版发布时本地完整测试套件 **175 套件：174 通过 / 0 失败 / 1 显式跳过（exit 0）**。
